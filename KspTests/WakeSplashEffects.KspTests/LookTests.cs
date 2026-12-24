@@ -790,6 +790,8 @@ namespace WakeSplashEffects.KspTests
                 driver.Speed = (float)speed;
                 SeedSpray(ctx.Param("seed") != null ? (int)ctx.ParamDouble("seed", 1) + 1 : 2);
                 Dictionary<string, long> counts1 = WakeCounts.Snapshot();
+                var work1 = (Dictionary<string, long>)StatsMethod(ref work, "Work").Invoke(null, null);
+                int frame1 = Time.frameCount;
                 double t0 = Planetarium.GetUniversalTime();
                 // (a clip of its last 6 s, the first pass's, from high behind it (32 deg down: steeper looks into the sun's
                 // glitter at noon) at a point 15 m behind it, so its trail fills the frame below it: taken 1080 px high,
@@ -876,6 +878,15 @@ namespace WakeSplashEffects.KspTests
                 yield return Snap.Shot(ctx, pc.Shot + "wake high behind");
                 yield return Aim(cam, Vector3.Cross(v.upAxis, heading), v.upAxis, 6, 35);
                 yield return Snap.Shot(ctx, pc.Shot + "wake low beside");
+                {
+                    var work2 = (Dictionary<string, long>)StatsMethod(ref work, "Work").Invoke(null, null);
+                    double frames = Math.Max(1, Time.frameCount - frame1);
+                    long Dw(string k) => (work2.TryGetValue(k, out long b) ? b : 0) - (work1.TryGetValue(k, out long a) ? a : 0);
+                    ctx.Record("wake work", string.Join(", ", work2.Keys.Where(k => k != "cpu us").Select(k => $"{k} {Dw(k)}")) + $" over {frames} frames");
+                    pc.M("wake sim frames share", Dw("sim frames") / frames);
+                    if (pc.Painted)
+                        pc.M("wake paint frames share", Dw("paint frames") / frames);
+                }
                 Made(pc, "wake", counts1, new[] { "foam", "skirt", "spray", "sheet", "upwell" });
                 ctx.Record("wake speed", $"{Vector3.ProjectOnPlane(v.srf_velocity, v.upAxis).magnitude:F2} m/s after {driveSec:F0} s");
                 // (and 3 s of it from low beside it, the first pass's, after the counts: its spray's height and its bow wave,
@@ -1643,7 +1654,7 @@ namespace WakeSplashEffects.KspTests
             public Vector3 World(float x, float z) => O + X * x + Z * z;
         }
 
-        private static MethodInfo systems, surfaces;
+        private static MethodInfo systems, surfaces, work;
 
         private static MethodInfo StatsMethod(ref MethodInfo cache, string name)
         {
