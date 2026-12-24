@@ -538,6 +538,8 @@ namespace WakeSplashEffects.KspTests
                 driver.Speed = (float)speed;
                 UnityEngine.Random.InitState(ctx.Param("seed") != null ? (int)ctx.ParamDouble("seed", 1) + 1 : 2);
                 Dictionary<string, long> counts1 = WakeCounts.Snapshot();
+                var work1 = (Dictionary<string, long>)StatsMethod(ref work, "Work").Invoke(null, null);
+                int frame1 = Time.frameCount;
                 t0 = Planetarium.GetUniversalTime();
                 // (a clip of its last 6 s, the first pass's, from high behind it (32 deg down: steeper looks into the sun's
                 // glitter at noon) at a point 15 m behind it, so its trail fills the frame below it: taken 1080 px high,
@@ -626,6 +628,15 @@ namespace WakeSplashEffects.KspTests
                 yield return Aim(cam, Vector3.Cross(v.upAxis, heading), v.upAxis, 6, 35);
                 yield return Snap.Shot(ctx, shotPrefix + "wake low beside");
                 Dictionary<string, long> wakeCounts = WakeCounts.Delta(counts1, WakeCounts.Snapshot());
+                {
+                    var work2 = (Dictionary<string, long>)StatsMethod(ref work, "Work").Invoke(null, null);
+                    double frames = Math.Max(1, Time.frameCount - frame1);
+                    long Dw(string k) => (work2.TryGetValue(k, out long b) ? b : 0) - (work1.TryGetValue(k, out long a) ? a : 0);
+                    ctx.Record("wake work", string.Join(", ", work2.Keys.Where(k => k != "cpu us").Select(k => $"{k} {Dw(k)}")) + $" over {frames} frames");
+                    M("wake sim frames share", Dw("sim frames") / frames);
+                    if (painted)
+                        M("wake paint frames share", Dw("paint frames") / frames);
+                }
                 foreach (string kind in new[] { "foam", "skirt", "spray", "sheet", "upwell" })
                     M($"wake {kind} made", WakeCounts.Get(wakeCounts, kind));
                 ctx.Record("wake speed", $"{Vector3.ProjectOnPlane(v.srf_velocity, v.upAxis).magnitude:F2} m/s after {driveSec:F0} s");
@@ -818,7 +829,7 @@ namespace WakeSplashEffects.KspTests
             public Vector3 World(float x, float z) => O + X * x + Z * z;
         }
 
-        private static MethodInfo systems, surfaces;
+        private static MethodInfo systems, surfaces, work;
 
         private static MethodInfo StatsMethod(ref MethodInfo cache, string name)
         {

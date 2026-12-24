@@ -62,6 +62,8 @@ namespace WakeSplashEffects
         private void Awake()
         {
             Instance = this;
+            // (no Kelvin waves left in the globals from the last scene: ScattererHook's pass reads them each ocean draw)
+            Shader.SetGlobalFloat("_KwCount", 0);
         }
 
         private void Start()
@@ -315,12 +317,19 @@ namespace WakeSplashEffects
             foreach (ParticleSystem ps in new[] { foam, fx != null ? fx.SplashFoam : null, fx != null ? fx.UpwellFoam : null })
                 if (ps != null)
                     ps.gameObject.layer = on ? hiddenLayer : 0;
-            if (!on)
+            // (and no foam alive: nothing to paint. The maps are drawn afresh each frame, so they would be empty: none, as
+            // when off. They were drawn every frame Scatterer drew the sea, two cameras' renders)
+            bool any = false;
+            if (fx != null)
+                foreach (ParticleSystem ps in new[] { foam, fx.SplashFoam, fx.UpwellFoam })
+                    any |= ps != null && ps.particleCount > 0;
+            if (!on || !any)
             {
                 mapMatrix = Matrix4x4.zero;
                 nearMatrix = Matrix4x4.zero;
                 return;
             }
+            WakeStats.PaintFrames++;
 
             int res = Mathf.Clamp(Cfg.paintMapResolution, 256, 8192);
             if (map == null || map.width != res)
@@ -445,6 +454,19 @@ namespace WakeSplashEffects
 
         private void LateUpdate()
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                LateUpdateBody();
+            }
+            finally
+            {
+                WakeStats.Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            }
+        }
+
+        private void LateUpdateBody()
+        {
             // debug: painting on and off every 4 s of real time, a screenshot half way through each (KSP's Screenshots
             // folder); each off/on pair from one of four camera headings, locked to the craft, debugCamDistance out, debugCamPitch down
             if (Cfg.paintDebugToggle)
@@ -512,14 +534,28 @@ namespace WakeSplashEffects
         // mode 1 registers before culling: Scatterer's ordered list attaches its buffers in its OnPreRender
         private void PreCull(Camera cam)
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            PreCullBody(cam);
+            WakeStats.Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        }
+
+        private void PreCullBody(Camera cam)
+        {
             // (only on a camera that drew the ocean in the last frames: otherwise our buffer would run alone, its targets missing)
-            if (mode != 1 || orderedAdd == null || !HasOcean(cam, false) || Time.frameCount - lastOceanFrame > 2)
+            if (mode != 1 || orderedAdd == null || !HasOcean(cam, false) || Time.frameCount - lastOceanFrame > 2 || Quiet || Idle)
                 return;
             orderedAdd.Invoke(null, new object[] { cam, Record(cam), 1 });
             attached[cam] = 1;
         }
 
         private void PreRender(Camera cam)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            PreRenderBody(cam);
+            WakeStats.Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        }
+
+        private void PreRenderBody(Camera cam)
         {
             if (forward)
             {
@@ -532,17 +568,31 @@ namespace WakeSplashEffects
                 if (on)
                 {
                     lastOceanFrame = Time.frameCount;
-                    SetParams(cam);
-                    SetLight(cam);
+                    WakeStats.OceanDraws++;
+                    if (!Quiet)
+                    {
+                        SetParams(cam);
+                        SetLight(cam);
+                    }
+                    else
+                        ClearWaves();
                 }
-                mat.SetFloat(FwdOnId, on ? 1 : 0);
+                mat.SetFloat(FwdOnId, on && !Quiet && !Idle ? 1 : 0);
                 return;
             }
             if (!HasOcean(cam, true))
                 return;
             lastOceanFrame = Time.frameCount;
+            WakeStats.OceanDraws++;
+            if (Quiet)
+            {
+                ClearWaves();
+                return;
+            }
             SetParams(cam);
             SetLight(cam);     // (the sun's direction: our foam's coverage shaded by the waves, pass 0)
+            if (Idle)
+                return;
             Tint(cam);
             Bubbles(cam);
             if (mode == 1)
@@ -559,7 +609,38 @@ namespace WakeSplashEffects
         internal Texture NearMapNow => nearMatrix != Matrix4x4.zero ? nearMap : null;
         internal Matrix4x4 NearMapMatrix => nearMatrix;
 
+        // nothing of ours in the sea (no foam painted, no Kelvin wave or ripple, no wave sim running, as SetParams last
+        // found): no pass added, Scatterer's own foam and normals as they are. A full-screen copy ran every frame it drew
+        // the sea
+        private bool Idle => mapMatrix == Matrix4x4.zero && nearMatrix == Matrix4x4.zero && waveCount == 0 && rippleCount == 0 &&
+                             !(WaveSim.Instance != null && WaveSim.Instance.Active);
+
+        // Idle before SetParams has looked (nothing anywhere: no foam painted, no craft's waves or ripples, no sim): none of
+        // its work done either. In orbit Scatterer draws the sea every frame
+        private bool Quiet => mapMatrix == Matrix4x4.zero && nearMatrix == Matrix4x4.zero && !(WaveSim.Instance != null && WaveSim.Instance.Active) &&
+                              (WakeFx.Instance == null || WakeFx.Instance.WaveSources.Count == 0 && WakeFx.Instance.RippleSources.Count == 0);
+
+        // going Quiet (SetParams no longer run): the last Kelvin waves and ripples cleared, once. ScattererHook's pass, recorded
+        // into Scatterer's commands, reads the global _KwCount each frame Scatterer draws the sea: left, the last wake stood
+        // in the sea after its craft was gone
+        private void ClearWaves()
+        {
+            if (waveCount == 0 && rippleCount == 0)
+                return;
+            waveCount = rippleCount = 0;
+            Shader.SetGlobalFloat("_KwCount", 0);
+            mat.SetFloat("_KwCount", 0);
+            mat.SetFloat("_RpCount", 0);
+        }
+
         private void PostRender(Camera cam)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            PostRenderBody(cam);
+            WakeStats.Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        }
+
+        private void PostRenderBody(Camera cam)
         {
             if (cam != null && attached.ContainsKey(cam))
                 Detach(cam);
@@ -728,6 +809,7 @@ namespace WakeSplashEffects
 
         private CommandBuffer Record(Camera cam)
         {
+            WakeStats.OceanPasses++;
             if (!buffers.TryGetValue(cam, out CommandBuffer cb))
                 buffers[cam] = cb = new CommandBuffer { name = "WakeSplashEffects ocean foam" };
             cb.Clear();

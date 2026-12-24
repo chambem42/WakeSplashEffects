@@ -206,6 +206,19 @@ namespace WakeSplashEffects
 
         private void LateUpdate()
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                LateUpdateBody();
+            }
+            finally
+            {
+                WakeStats.Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            }
+        }
+
+        private void LateUpdateBody()
+        {
             WakeSettings cfg = Cfg;
             CelestialBody body = FlightGlobals.currentMainBody;
             Camera cam = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
@@ -215,6 +228,10 @@ namespace WakeSplashEffects
                 double alt = body.GetAltitude((Vector3d)cam.transform.position);
                 Active = alt < Mathf.Max(200, cfg.simSize * 3);
             }
+            // (and only while there are waves to make or still running: a vessel in the water within 3 of the sim's
+            // damping times (5% of a wave left). It ran on wherever the camera was low, a craft on the runway by the sea)
+            if (Active && Time.time - WakeFx.LastAwake > 3 / Mathf.Max(0.01f, cfg.simDamping))
+                Active = false;
             Shader.SetGlobalFloat(OnId, Active ? 1 : 0);
             if (!Active)
                 Shader.SetGlobalFloat("_SimDisplace", 0);
@@ -224,6 +241,7 @@ namespace WakeSplashEffects
                     Release();
                 return;
             }
+            WakeStats.SimFrames++;
             int wantRes = Mathf.Clamp(Mathf.ClosestPowerOfTwo(cfg.simResolution), 128, 1024);
             if (h0 == null || res != wantRes || centreBody != body || Mathf.Abs(size - cfg.simSize) > 0.01f)
             {
