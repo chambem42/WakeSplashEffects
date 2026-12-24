@@ -35,6 +35,11 @@ namespace WakeSplashEffects
 
         public bool Active { get; private set; }
 
+        // the height (m) and the foam as they are now (none while off), and world -> uv (rows 0 and 1), for tests
+        internal Texture HeightNow => Active ? h1 : null;
+        internal Texture FoamNow => Active ? f0 : null;
+        internal Matrix4x4 UvMatrix { get; private set; }
+
         private static readonly int HId = Shader.PropertyToID("_SimHeight"), HPId = Shader.PropertyToID("_SimPrev"), FId = Shader.PropertyToID("_SimFoam"),
             MatId = Shader.PropertyToID("_SimMatrix"), E1Id = Shader.PropertyToID("_SimE1"), E2Id = Shader.PropertyToID("_SimE2"),
             CellId = Shader.PropertyToID("_SimCell"), TexelId = Shader.PropertyToID("_SimTexel"), OnId = Shader.PropertyToID("_SimOn"),
@@ -343,6 +348,7 @@ namespace WakeSplashEffects
             m.SetRow(0, new Vector4(r1.x, r1.y, r1.z, 0.5f - Vector3.Dot(centre, r1)));
             m.SetRow(1, new Vector4(r2.x, r2.y, r2.z, 0.5f - Vector3.Dot(centre, r2)));
             Shader.SetGlobalMatrix(MatId, m);
+            UvMatrix = m;
             Shader.SetGlobalVector(E1Id, e1);
             Shader.SetGlobalVector(E2Id, e2);
             Shader.SetGlobalFloat(CellId, cell);

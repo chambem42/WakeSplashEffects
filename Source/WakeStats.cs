@@ -38,5 +38,43 @@ namespace WakeSplashEffects
 
         /// <summary>Each kind's count so far (a copy), every kind made this session, those yet to emit at 0.</summary>
         public static Dictionary<string, long> Snapshot() => new Dictionary<string, long>(emitted);
+
+        /// <summary>The mod's particle systems alive now, each with its kind, for tests (where its particles are).</summary>
+        public static Dictionary<ParticleSystem, string> Systems()
+        {
+            var d = new Dictionary<ParticleSystem, string>();
+            foreach (KeyValuePair<ParticleSystem, string> kv in kinds)
+                if (kv.Key != null)
+                    d[kv.Key] = kv.Value;
+            return d;
+        }
+
+        /// <summary>
+        ///     What the mod draws on the sea this frame, for tests: "foam map" and "near foam map" (OceanFoamPainter's:
+        ///     r is the foam on the surface; Scatterer's ocean only), "sim height" (m) and "sim foam" (WaveSim's), each with
+        ///     its world -> uv matrix (rows 0 and 1). Those not drawn now are left out.
+        /// </summary>
+        public static Dictionary<string, KeyValuePair<Texture, Matrix4x4>> Surfaces()
+        {
+            var d = new Dictionary<string, KeyValuePair<Texture, Matrix4x4>>();
+            void Add(string name, Texture t, Matrix4x4 m)
+            {
+                if (t != null)
+                    d[name] = new KeyValuePair<Texture, Matrix4x4>(t, m);
+            }
+            OceanFoamPainter p = OceanFoamPainter.Instance;
+            if (p != null)
+            {
+                Add("foam map", p.MapNow, p.MapMatrix);
+                Add("near foam map", p.NearMapNow, p.NearMapMatrix);
+            }
+            WaveSim s = WaveSim.Instance;
+            if (s != null)
+            {
+                Add("sim height", s.HeightNow, s.UvMatrix);
+                Add("sim foam", s.FoamNow, s.UvMatrix);
+            }
+            return d;
+        }
     }
 }

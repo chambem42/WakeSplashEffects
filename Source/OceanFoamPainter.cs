@@ -56,6 +56,14 @@ namespace WakeSplashEffects
 
         private static WakeSettings Cfg => WakeSettings.Current;
 
+        // (for tests: WakeStats.Surfaces)
+        internal static OceanFoamPainter Instance { get; private set; }
+
+        private void Awake()
+        {
+            Instance = this;
+        }
+
         private void Start()
         {
             if (!loadTried)
@@ -104,6 +112,8 @@ namespace WakeSplashEffects
 
         private void OnDestroy()
         {
+            if (Instance == this)
+                Instance = null;
             Camera.onPreCull -= PreCull;
             Camera.onPreRender -= PreRender;
             Camera.onPostRender -= PostRender;
@@ -542,6 +552,12 @@ namespace WakeSplashEffects
             attached[cam] = mode;
             framesPainted++;
         }
+
+        // the foam maps as drawn this frame (none when nothing was painted), and their world -> uv (rows 0 and 1), for tests
+        internal Texture MapNow => mapMatrix != Matrix4x4.zero ? map : null;
+        internal Matrix4x4 MapMatrix => mapMatrix;
+        internal Texture NearMapNow => nearMatrix != Matrix4x4.zero ? nearMap : null;
+        internal Matrix4x4 NearMapMatrix => nearMatrix;
 
         private void PostRender(Camera cam)
         {

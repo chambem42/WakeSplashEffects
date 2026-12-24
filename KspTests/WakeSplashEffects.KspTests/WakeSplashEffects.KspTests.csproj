@@ -24,9 +24,19 @@
 
     <Import Project="$(KspTestRoot)/build/KspTest.FromSource.targets" />
 
-    <!-- (the recorder's sound: UnityEngine.AudioRenderer) -->
+    <!-- (the recorder's sound: UnityEngine.AudioRenderer; LookTests' particles: UnityEngine.ParticleSystem) -->
     <ItemGroup>
         <Reference Include="UnityEngine.AudioModule" HintPath="$(KspManaged)/UnityEngine.AudioModule.dll" Private="false" />
+        <Reference Include="UnityEngine.ParticleSystemModule" HintPath="$(KspManaged)/UnityEngine.ParticleSystemModule.dll" Private="false" />
+    </ItemGroup>
+
+    <!-- LookTests' baseline, built in; and where it is in the source tree, for its record mode to rewrite -->
+    <ItemGroup>
+        <EmbeddedResource Include="look-baseline.txt" LogicalName="look-baseline.txt" />
+        <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+            <_Parameter1>LookBaseline</_Parameter1>
+            <_Parameter2>$(MSBuildProjectDirectory)/look-baseline.txt</_Parameter2>
+        </AssemblyAttribute>
     </ItemGroup>
 
 </Project>

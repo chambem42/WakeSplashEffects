@@ -106,6 +106,25 @@ dotnet build WakeSplashEffects.KspTests.Run
 KSPTEST_EXPLICIT=1 KSPTEST_PARAMS="cylinderDrops=8@5" dotnet test WakeSplashEffects.KspTests.Run --no-build --filter "FullyQualifiedName~Splash_CylinderDrops"
 ```
 
+`LookTests.Look_SplashAndWake` checks how the splash and the wake look: it drops an Apollo-size capsule, then pushes a
+small boat's hull (FAR's NACA 11-A, a flying boat's) along the water, and checks their particles, the wave sim and
+(with Scatterer) the foam painted on the ocean against
+`KspTests/WakeSplashEffects.KspTests/look-baseline.txt`, by setup (stock or Scatterer's version, -batchmode or windowed:
+run Scatterer windowed, as -batchmode paints nothing; the tests calm its sea, `CalmSea.cfg`). It also saves screenshots
+and pictures; to see two runs side by
+side, `python tools/look-compare.py BEFORE_RESULTS AFTER_RESULTS OUT_DIR` writes `OUT_DIR/index.html`, the test's short
+clips of the splash and the wake (animated WebP) among them. In CI a pull request's pictures and clips are shown beside the
+reference ones the default branch keeps (`KspTests/WakeSplashEffects.KspTests/look-reference`, one folder a CI leg) in
+a comment on it; when its metrics changed past their noise (or it changed `look-baseline.txt`), its pictures replace the
+reference as it merges (`.github/workflows/look-reference.yml`, a commit by the Actions bot). A leg with no reference
+gets the default branch's own pictures on its next push (Tests run by hand with `look-reference` = `force` replaces
+them all). After a change
+meant to alter the look, record the new baseline in each setup and commit it with the change:
+
+```
+KSPTEST_PARAMS="record=3" dotnet test WakeSplashEffects.KspTests.Run --no-build --filter "FullyQualifiedName~Look_SplashAndWake"
+```
+
 CI (`.github/workflows/tests.yml`) runs them through KspTest's reusable workflow on Windows and Linux, building the mod
 against the game's assemblies (`.github/ci/build.sh`). A push runs each drop body's 4 t drop from 20 m, which
 checks the particles WakeSplashEffects emits, by kind (`WakeStats`), against a baseline (`SplashTests.CheckCounts`); run the
