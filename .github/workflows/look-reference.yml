@@ -1,0 +1,33 @@
+name: Look reference
+
+# A merged pull request whose last tests run's LookTests pictures were new (tests.yml's look-pictures job: its metrics
+# changed against the reference's, it changed look-baseline.txt, or there was no reference) commits them as the default
+# branch's reference pictures (KspTests/WakeSplashEffects.KspTests/look-reference): .github/ci/look-reference.sh. The
+# commit is the Actions token's, so it starts no workflow of its own.
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  reference:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+      - name: Reference pictures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: bash .github/ci/look-reference.sh

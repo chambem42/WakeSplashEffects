@@ -21,7 +21,7 @@ namespace WakeSplashEffects.KspTests
         // the tests' mods besides the project's (WakeSplashEffects.KspTests.Run: FAR, ProceduralParts, this mod): CustomProceduralParts
         // (the Spine bodies) from its repository at a commit, built from source. To test a checkout, put its
         // GameData/CustomProceduralParts path here (or in KSPTEST_MODS)
-        private const string Mods =
+        internal const string Mods =
             "https://github.com/chambem42/CustomProceduralParts@516829fdbbf52b1725ed67ca4122d65d5eda0f32/GameData/CustomProceduralParts" +
             "?build=Source/CustomProceduralParts.csproj";
 
@@ -946,7 +946,7 @@ namespace WakeSplashEffects.KspTests
         }
 
         private const double SubHalfLength = 85.75 / 2;   // (crafts/generator/splash_crafts.py)
-        private const double ApolloPodLow = 1.377;         // (crafts/Splash Apollo Pod.craft: the pod's bottom node and the shield's height, x1.564)
+        internal const double ApolloPodLow = 1.377;        // (crafts/Splash Apollo Pod.craft: the pod's bottom node and the shield's height, x1.564)
 
         private static string F(double x) => x.ToString("G5", CultureInfo.InvariantCulture);
     }

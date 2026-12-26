@@ -29,6 +29,10 @@ on:
         description: Test parameters (KSPTEST_PARAMS), name=value ; separated
         required: false
         default: ""
+      look-reference:
+        description: force - the default branch's LookTests pictures replace its reference (else only where it has none)
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -57,3 +61,87 @@ jobs:
       mods: Harmony2
       prepare: bash .github/ci/build.sh
       filter: ${{ inputs.filter }}
+
+  # A pull request's LookTests pictures and clips beside the default branch's reference ones
+  # (KspTests/WakeSplashEffects.KspTests/look-reference), in one comment on it, updated each run; those that changed
+  # replace the reference when it merges (look-reference.yml). .github/ci/look-pictures.sh. Runs none of the tested
+  # code: the scripts and the reference are the default branch's (pull_request_target checks out the base), the
+  # results only read.
+  look-pictures:
+    needs: ingame
+    if: always() && needs.ingame.outputs.tested == 'true' && github.event_name == 'pull_request_target'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          path: src
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: ingame-results-windows*
+          merge-multiple: true
+          path: ${{ runner.temp }}/look-results/windows
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: ingame-results-linux*
+          merge-multiple: true
+          path: ${{ runner.temp }}/look-results/linux
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Pictures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: ${{ runner.temp }}/look-results
+          SCRIPT: ${{ github.workspace }}/src/tools/look-compare.py
+          REFERENCE: ${{ github.workspace }}/src/KspTests/WakeSplashEffects.KspTests/look-reference
+        run: |
+          python -m pip install --quiet --disable-pip-version-check pillow || echo "no Pillow: the screenshots kept as PNG, no clips"
+          bash src/.github/ci/look-pictures.sh
+
+  # The default branch's own LookTests pictures as its reference where it has none yet (a push to it; run by hand with
+  # look-reference = force, over the reference): .github/ci/look-reference-main.sh. The commit is the Actions token's, so
+  # it starts no workflow of its own.
+  look-reference:
+    needs: ingame
+    if: >-
+      always() && needs.ingame.outputs.tested == 'true' && github.ref_name == github.event.repository.default_branch &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: ingame-results-windows*
+          merge-multiple: true
+          path: ${{ runner.temp }}/look-results/windows
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          pattern: ingame-results-linux*
+          merge-multiple: true
+          path: ${{ runner.temp }}/look-results/linux
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Reference pictures
+        env:
+          RESULTS: ${{ runner.temp }}/look-results
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          FORCE: ${{ inputs.look-reference == 'force' && '1' || '' }}
+        run: |
+          python -m pip install --quiet --disable-pip-version-check pillow || echo "no Pillow: the screenshots kept as PNG, no clips"
+          bash .github/ci/look-reference-main.sh
