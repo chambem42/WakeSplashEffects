@@ -1,0 +1,68 @@
+metric,value,low,high,ok
+splash 0.5s skirt alive,3290,2122,4406,yes
+splash 0.5s skirt top m,4.50225,1.11,7.77,yes
+splash 0.5s skirt reach m,14.4747,9.399,19.52,yes
+splash 0.5s sheet alive,418,226.2,678.5,yes
+splash 0.5s sheet top m,3.02069,0.7148,5.003,yes
+splash 0.5s sheet reach m,6.44578,3.299,9.897,yes
+splash 0.5s spray alive,2140,1379,2865,yes
+splash 0.5s spray top m,14.1936,3.413,23.89,yes
+splash 0.5s spray reach m,27.0274,17.8,36.96,yes
+splash 0.5s splash cloud alive,2888,1858,3860,yes
+splash 0.5s splash cloud top m,3.78993,0.9323,6.526,yes
+splash 0.5s splash cloud reach m,8.42434,5.481,11.38,yes
+splash 0.5s splash foam alive,429,267.2,554.9,yes
+splash 0.5s mist alive,421,267,554.4,yes
+splash 0.5s mist top m,1.18427,0.1,2.1,yes
+splash 0.5s mist reach m,9.61892,6.513,13.53,yes
+splash 1s skirt alive,2305,1461,3035,yes
+splash 1s skirt top m,4.83412,1.166,8.159,yes
+splash 1s skirt reach m,20.635,13.38,27.78,yes
+splash 1s sheet alive,209,113.7,341,yes
+splash 1s sheet top m,4.67314,1.112,7.782,yes
+splash 1s sheet reach m,9.32682,4.965,14.9,yes
+splash 1s spray alive,1919,1230,2556,yes
+splash 1s spray top m,27.6876,6.643,46.5,yes
+splash 1s spray reach m,55.7193,36.68,76.18,yes
+splash 1s splash cloud alive,2888,1858,3860,yes
+splash 1s splash cloud top m,4.63347,1.142,7.996,yes
+splash 1s splash cloud reach m,11.2467,7.313,15.19,yes
+splash 1s splash foam alive,643,396.7,823.9,yes
+splash 1s mist alive,423,268.3,557.1,yes
+splash 1s mist top m,1.62444,0.3723,2.606,yes
+splash 1s mist reach m,13.6146,9.159,19.02,yes
+splash 3s skirt alive,0,-30,30,yes
+splash 3s sheet alive,0,-30,30,yes
+splash 3s spray alive,25,-2.67,57.33,yes
+splash 3s splash cloud alive,337,227,471.6,yes
+splash 3s splash cloud top m,-0.342932,-2.057,1.943,yes
+splash 3s splash cloud reach m,15.7684,10.14,21.06,yes
+splash 3s splash foam alive,806,501.8,1042,yes
+splash 3s mist alive,11,-17,43,yes
+splash 3s sim rms m,0.0134685,0.00744,0.01744,yes
+splash 3s sim peak m,0.0811225,,,
+splash skirt made,3290,2122,4406,yes
+splash sheet made,541,287,861,yes
+splash spray made,2176,1398,2904,yes
+splash splash cloud made,2888,1858,3860,yes
+splash mist made,423,268.3,557.1,yes
+splash splash foam made,831,520.2,1080,yes
+wake foam alive,776.714,544.5,1131,yes
+wake skirt alive,0,-30,30,yes
+wake spray alive,292,189.7,393.9,yes
+wake spray top m,0.0549491,-0.95,1.05,yes
+wake sheet alive,247,159.4,331.2,yes
+wake sheet top m,0.0991195,-0.9047,1.095,yes
+wake upwell alive,0,-30,30,yes
+wake mist alive,65.4286,34.62,94.62,yes
+wake foam trail m,95,58.5,121.5,yes
+wake foam width m,8.50184,5.367,11.15,yes
+wake sim rms behind m,0.065059,0.05069,0.1053,yes
+wake sim rms beside m,0.00310385,-0.00104,0.00896,yes
+wake sim peak m,0.595631,,,
+wake sim foam cover,0.000434594,-0.01435,0.02565,yes
+wake foam made,1358,926.9,1925,yes
+wake skirt made,0,-30,30,yes
+wake spray made,6903,4501,9347,yes
+wake sheet made,4500,2929,6083,yes
+wake upwell made,0,-30,30,yes
