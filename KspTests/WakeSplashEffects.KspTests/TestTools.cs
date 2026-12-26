@@ -485,22 +485,19 @@ namespace WakeSplashEffects.KspTests
             }
         }
 
-        /// <summary>The vessel held at Speed along Heading each physics step, its upward motion its own; its attitude held at
-        /// Hold (else only its spin about the vertical stopped, free to pitch and roll).</summary>
+        /// <summary>The vessel held at Speed along Heading each physics step, its upward motion its own; its spin about the vertical
+        /// stopped, free to pitch and roll.</summary>
         internal class Driver : MonoBehaviour
         {
             public Vessel Vessel;
             public float Speed;
             public Vector3 Heading;
-            public Quaternion? Hold;
 
             private void FixedUpdate()
             {
                 if (Vessel == null || Vessel.packed)
                     return;
                 Vector3 up = Vessel.upAxis, h = Heading;
-                if (Hold.HasValue)
-                    Vessel.SetRotation(Hold.Value);
                 Vector3 frame = (Vector3)Krakensbane.GetFrameVelocity();
                 foreach (Part p in Vessel.parts)
                     if (p.Rigidbody != null)
@@ -509,7 +506,7 @@ namespace WakeSplashEffects.KspTests
                         float vz = Vector3.Dot(vel, up);
                         p.Rigidbody.velocity = h * Speed + up * vz - frame;
                         Vector3 w = p.Rigidbody.angularVelocity;
-                        p.Rigidbody.angularVelocity = Hold.HasValue ? Vector3.zero : w - up * Vector3.Dot(w, up);
+                        p.Rigidbody.angularVelocity = w - up * Vector3.Dot(w, up);
                     }
             }
         }
