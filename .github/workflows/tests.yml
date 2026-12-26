@@ -69,8 +69,8 @@ jobs:
   # (KspTests/WakeSplashEffects.KspTests/look-reference), in one comment on it, updated each run; those that changed
   # replace the reference when it merges (look-reference.yml). .github/ci/look-pictures.sh. A fork's: its
   # pull_request_target run's. A branch of this repository's: its push's run, once it has an open pull request (opened
-  # after that run finished: the pull request's opened run, from that push run's results). Runs none of the tested
-  # code: the scripts and the reference are the base branch's, the results only read.
+  # after that run finished: the pull request's opened run, from that push run's results). A fork's runs none of its
+  # code: the scripts and the reference are the base branch's, the results only read (a branch's push: its own scripts).
   look-pictures:
     needs: ingame
     if: >-
@@ -114,12 +114,19 @@ jobs:
             fi
           fi
           { echo "pr=$PR"; echo "sha=$SHA"; echo "base=$BASE"; echo "run=$run"; } >> "$GITHUB_OUTPUT"
+      # the scripts: the run's own commit (pull_request_target: the base branch's; a push: this repository's branch)
+      - uses: actions/checkout@v6
+        if: steps.pr.outputs.skip != 'true'
+        with:
+          persist-credentials: false
+          path: src
+      # the reference: the pull request's base branch's
       - uses: actions/checkout@v6
         if: steps.pr.outputs.skip != 'true'
         with:
           ref: ${{ steps.pr.outputs.base }}
           persist-credentials: false
-          path: src
+          path: base
       - uses: actions/download-artifact@v8
         if: steps.pr.outputs.skip != 'true'
         continue-on-error: true
@@ -152,7 +159,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ steps.pr.outputs.run }}
           RESULTS: ${{ runner.temp }}/look-results
           SCRIPT: ${{ github.workspace }}/src/tools/look-compare.py
-          REFERENCE: ${{ github.workspace }}/src/KspTests/WakeSplashEffects.KspTests/look-reference
+          REFERENCE: ${{ github.workspace }}/base/KspTests/WakeSplashEffects.KspTests/look-reference
         run: |
           python -m pip install --quiet --disable-pip-version-check pillow || echo "no Pillow: the screenshots kept as PNG, no clips"
           bash src/.github/ci/look-pictures.sh
