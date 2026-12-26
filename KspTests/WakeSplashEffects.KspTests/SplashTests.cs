@@ -21,7 +21,7 @@ namespace WakeSplashEffects.KspTests
         // the tests' mods besides the project's (WakeSplashEffects.KspTests.Run: FAR, ProceduralParts, this mod): CustomProceduralParts
         // (the Spine bodies) from its repository at a commit, built from source. To test a checkout, put its
         // GameData/CustomProceduralParts path here (or in KSPTEST_MODS)
-        private const string Mods =
+        internal const string Mods =
             "https://github.com/chambem42/CustomProceduralParts@516829fdbbf52b1725ed67ca4122d65d5eda0f32/GameData/CustomProceduralParts" +
             "?build=Source/CustomProceduralParts.csproj";
 
@@ -50,10 +50,12 @@ namespace WakeSplashEffects.KspTests
                 ["skirt"] = 856, ["sheet"] = 461, ["spray"] = 1360, ["slam spray"] = 5, ["splash cloud"] = 699, ["haze"] = 2,
                 ["mist"] = 150, ["splash mist"] = 153, ["splash foam"] = 252, ["upwell"] = 322,
             },
-            // (an edge-down wedge throws no skirt and no splash cloud: its waterline spreads slower than it goes in)
+            // (an edge-down wedge throws no skirt and no splash cloud: its waterline spreads slower than it goes in. Its sheet and
+            // spray halve at CI's 26 frames a game second: sheet 460-529, spray 1561-1803 there, against 976 and 2541 measured
+            // as above; set between, so either is within its factor of 2)
             ["Wedge"] = new Dictionary<string, long>
             {
-                ["sheet"] = 976, ["spray"] = 2541, ["mist"] = 22,
+                ["sheet"] = 700, ["spray"] = 2000, ["mist"] = 22,
             },
             ["Capsule"] = new Dictionary<string, long>
             {
@@ -946,7 +948,7 @@ namespace WakeSplashEffects.KspTests
         }
 
         private const double SubHalfLength = 85.75 / 2;   // (crafts/generator/splash_crafts.py)
-        private const double ApolloPodLow = 1.377;         // (crafts/Splash Apollo Pod.craft: the pod's bottom node and the shield's height, x1.564)
+        internal const double ApolloPodLow = 1.377;        // (crafts/Splash Apollo Pod.craft: the pod's bottom node and the shield's height, x1.564)
 
         private static string F(double x) => x.ToString("G5", CultureInfo.InvariantCulture);
     }

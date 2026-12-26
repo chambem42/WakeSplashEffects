@@ -35,6 +35,11 @@ namespace WakeSplashEffects
 
         public bool Active { get; private set; }
 
+        // the height (m) and the foam as they are now (none while off), and world -> uv (rows 0 and 1), for tests
+        internal Texture HeightNow => Active ? h1 : null;
+        internal Texture FoamNow => Active ? f0 : null;
+        internal Matrix4x4 UvMatrix { get; private set; }
+
         private static readonly int HId = Shader.PropertyToID("_SimHeight"), HPId = Shader.PropertyToID("_SimPrev"), FId = Shader.PropertyToID("_SimFoam"),
             MatId = Shader.PropertyToID("_SimMatrix"), E1Id = Shader.PropertyToID("_SimE1"), E2Id = Shader.PropertyToID("_SimE2"),
             CellId = Shader.PropertyToID("_SimCell"), TexelId = Shader.PropertyToID("_SimTexel"), OnId = Shader.PropertyToID("_SimOn"),
@@ -201,6 +206,19 @@ namespace WakeSplashEffects
 
         private void LateUpdate()
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                LateUpdateBody();
+            }
+            finally
+            {
+                WakeStats.Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            }
+        }
+
+        private void LateUpdateBody()
+        {
             WakeSettings cfg = Cfg;
             CelestialBody body = FlightGlobals.currentMainBody;
             Camera cam = FlightCamera.fetch != null ? FlightCamera.fetch.mainCamera : null;
@@ -210,6 +228,10 @@ namespace WakeSplashEffects
                 double alt = body.GetAltitude((Vector3d)cam.transform.position);
                 Active = alt < Mathf.Max(200, cfg.simSize * 3);
             }
+            // (and only while there are waves to make or still running: a vessel in the water within 3 of the sim's
+            // damping times (5% of a wave left). It ran on wherever the camera was low, a craft on the runway by the sea)
+            if (Active && Time.time - WakeFx.LastAwake > 3 / Mathf.Max(0.01f, cfg.simDamping))
+                Active = false;
             Shader.SetGlobalFloat(OnId, Active ? 1 : 0);
             if (!Active)
                 Shader.SetGlobalFloat("_SimDisplace", 0);
@@ -219,6 +241,7 @@ namespace WakeSplashEffects
                     Release();
                 return;
             }
+            WakeStats.SimFrames++;
             int wantRes = Mathf.Clamp(Mathf.ClosestPowerOfTwo(cfg.simResolution), 128, 1024);
             if (h0 == null || res != wantRes || centreBody != body || Mathf.Abs(size - cfg.simSize) > 0.01f)
             {
@@ -343,6 +366,7 @@ namespace WakeSplashEffects
             m.SetRow(0, new Vector4(r1.x, r1.y, r1.z, 0.5f - Vector3.Dot(centre, r1)));
             m.SetRow(1, new Vector4(r2.x, r2.y, r2.z, 0.5f - Vector3.Dot(centre, r2)));
             Shader.SetGlobalMatrix(MatId, m);
+            UvMatrix = m;
             Shader.SetGlobalVector(E1Id, e1);
             Shader.SetGlobalVector(E2Id, e2);
             Shader.SetGlobalFloat(CellId, cell);

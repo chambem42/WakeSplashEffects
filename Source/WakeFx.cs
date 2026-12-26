@@ -608,11 +608,73 @@ namespace WakeSplashEffects
             skirt.SetParticles(skirtBuf, n);
         }
         private float nextPurge, nextLog;
+
+        // a vessel whose lowest point is over ClearOfWater m above the sea (its waves allowed for), and more by
+        // ClearReachSec of its fall, is left alone: on land below 300 m (a runway, a launch pad by the coast) or flying
+        // low over the sea, it was looked over every frame (each part's collider meshes cut at the water) for nothing.
+        // (A part within 0.5 m + 0.15 s of its fall is sampled each physics step for its skirt: Wake's track; and it
+        // splashes going in only if it was out of the water over 0.3 s (Entry): a part first looked over out of the water
+        // counts as out of it that long (Wake), the tip of a tumbling stage in within 0.3 s of it too)
+        private const float ClearOfWater = 3f, ClearReachSec = 0.6f;
+        private HashSet<Guid> awake = new HashSet<Guid>(), awakeLast = new HashSet<Guid>();
+
+        /// <summary>When a vessel was last looked over (Time.time; long ago: never): the wave sim runs on a while after it.</summary>
+        public static float LastAwake { get; private set; } = float.NegativeInfinity;
+
+        // the height of the vessel's lowest point over the sea (its parts' boxes' bounding spheres, from the water's level
+        // as Wake takes it, Scatterer's waves in)
+        private float Clearance(Vessel v)
+        {
+            CelestialBody body = v.mainBody;
+            float least = float.MaxValue;
+            foreach (Part p in v.parts)
+            {
+                if (p == null || p.rb == null)
+                    continue;
+                Box[] bs = Boxes(p);
+                if (bs.Length == 0)
+                    continue;
+                double wl = v.waterOffset + (p.partBuoyancy != null ? p.partBuoyancy.waterLevel : 0);
+                foreach (Box b in bs)
+                {
+                    if (b.t == null)
+                        continue;
+                    Vector3 c = b.t.TransformPoint(b.c);
+                    float h = (float)(FlightGlobals.getAltitudeAtPos((Vector3d)c, body) - wl) - b.t.TransformVector(b.e).magnitude;
+                    least = Mathf.Min(least, h);
+                }
+            }
+            return least;
+        }
+
+        // a vessel gone clear of the sea (looked over last frame, left alone now): its parts out of the water long enough
+        // to splash when they go back in (Entry), and its wake let go as Wake would have let it go over the time it is
+        // left alone (none at the hull, no track, no speed to leave a pattern from). Frozen, a seaplane landing slower
+        // than it took off left the takeoff's wake running on from where it left the water (a ghost: Waves), its own dimmed
+        private void Cleared(Vessel v)
+        {
+            foreach (Part p in v.parts)
+                if (p != null && wetting.TryGetValue(p, out Wetting wt))
+                {
+                    wt.track = false;
+                    wt.dry = Mathf.Max(wt.dry, 1);
+                }
+            if (crafts.TryGetValue(v.id, out CraftState st))
+            {
+                st.waveH = 0;
+                st.memV = 0;
+                st.ghostT = -1;
+                st.track.Clear();
+                st.trail = 0;
+            }
+        }
         private int emittedFoam, emittedSpray, emittedMist;
 
         private void Awake()
         {
             Instance = this;
+            // (a scene's own: a revert or a new flight starts with nothing in the water, Time.time running on)
+            LastAwake = float.NegativeInfinity;
             StartCoroutine(StepSampler());
         }
 
@@ -625,9 +687,16 @@ namespace WakeSplashEffects
             while (true)
             {
                 yield return wait;
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                // (only a vessel looked over this frame: one left alone since (clear of the sea, out of range, gone up) or a
+                // part broken off it into a new vessel no longer is)
                 foreach (KeyValuePair<Part, Wetting> kv in wetting)
-                    if (kv.Value.track && kv.Key != null && kv.Key.rb != null && kv.Key.vessel != null)
+                    if (kv.Value.track && kv.Key != null && kv.Key.rb != null && kv.Key.vessel != null && awake.Contains(kv.Key.vessel.id))
+                    {
                         StepSample(kv.Key, kv.Value);
+                        WakeStats.PartSteps++;
+                    }
+                WakeStats.Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
             }
         }
 
@@ -1110,6 +1179,19 @@ namespace WakeSplashEffects
 
         private void LateUpdate()
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                LateUpdateBody();
+            }
+            finally
+            {
+                WakeStats.Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            }
+        }
+
+        private void LateUpdateBody()
+        {
             float dt = Time.deltaTime;
             if (dt <= 0 || FlightGlobals.VesselsLoaded == null)
                 return;
@@ -1150,6 +1232,9 @@ namespace WakeSplashEffects
             bool log = cfg.debugLog && Time.time > nextLog;
             if (log)
                 nextLog = Time.time + 1;
+            // (the vessels looked over this frame, those of the last)
+            (awakeLast, awake) = (awake, awakeLast);
+            awake.Clear();
             if (cfg.enabled)
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
                 {
@@ -1157,7 +1242,17 @@ namespace WakeSplashEffects
                         continue;
                     if ((v.CoM - cam.transform.position).sqrMagnitude > cfg.maxRange * cfg.maxRange)
                         continue;
+                    // (clear of the sea and not falling into it within ClearReachSec: on land, or flying over it)
+                    if (Clearance(v) > ClearOfWater + ClearReachSec * Mathf.Max(0, -(float)v.verticalSpeed))
+                    {
+                        if (awakeLast.Contains(v.id))
+                            Cleared(v);
+                        continue;
+                    }
+                    awake.Add(v.id);
+                    LastAwake = Time.time;
                     Wake(v, dt, log);
+                    WakeStats.VesselFrames++;
                 }
             StockSplash(cfg);
             Impacts(dt, cfg);
@@ -1371,8 +1466,11 @@ namespace WakeSplashEffects
                     Profile(cut, wf1 > wf0);
 
                 // how fast it goes in or out: its submerged volume's rate over its waterline's area
+                // (first looked over out of the water: dry long enough to splash going in (Entry), however soon it does. A
+                // vessel is looked over from ClearOfWater + ClearReachSec of its fall: the tip of a tumbling stage can be
+                // in within 0.3 s of that)
                 if (!wetting.TryGetValue(p, out Wetting wt))
-                    wetting[p] = wt = new Wetting();
+                    wetting[p] = wt = new Wetting { dry = (volBox > 0 ? vol / volBox : 0) < 0.02f ? 1 : 0 };
                 if (wt.seen)
                     wt.rate = Mathf.Lerp(wt.rate, (vol - wt.vol) / dt, Mathf.Clamp01(dt / 0.08f));
                 wt.vol = vol;
