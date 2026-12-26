@@ -118,12 +118,16 @@ namespace WakeSplashEffects.KspTests
         private const int MinAlive = 100;
 
         // how far a metric may stray from its baseline b: 35% of it (heights 75% and the splash's sheet 50%: windowed, about one
-        // splash in three throws a sheet a third bigger and half again as high; a single highest point 100%), and at least a floor
+        // splash in three throws a sheet a third bigger and half again as high), and at least a floor
         // in its own units (particles 30, metres 1, sim metres 0.005, shares 0.02), so small values do not fail on noise; the
         // heights 3 s after the splash 2 m (by then its cloud has settled on the water: a late plume's top, a metre either way)
+        // recorded, not checked: the wave sim's single highest cell (a slam of the hull or the capsule puts one cell at 2-3 times
+        // its usual: the wake's 0.6 to 1.9 m in CI on one runner); its rms holds the waves' size
+        private static bool Unchecked(string name) => name.Contains(" sim peak ");
+
         private static double Tol(string name, double b)
         {
-            double rel = name.Contains(" peak ") ? 1 : name.EndsWith(" top m") ? 0.75 : name.StartsWith("splash") && name.Contains(" sheet ") ? 0.5 : 0.35;
+            double rel = name.EndsWith(" top m") ? 0.75 : name.StartsWith("splash") && name.Contains(" sheet ") ? 0.5 : 0.35;
             double floor = name.StartsWith("splash 3s") && name.EndsWith(" top m") ? 2
                 : name.EndsWith(" alive") || name.EndsWith(" made") ? 30
                 : name.Contains(" sim ") && name.EndsWith(" m") ? 0.005
@@ -157,7 +161,8 @@ namespace WakeSplashEffects.KspTests
         /// written as this setup's section of look-baseline.txt in the source tree (and to Look/look-baseline.txt); then
         /// it fails only on nothing drawn.
         /// </summary>
-        [UITest(Kind = "Check", Mods = SplashTests.Mods, StartsAt = StartState.Flight, Craft = "Splash Apollo Pod", CraftDir = "VAB", LaunchSite = "LaunchPad", TimeoutSec = 1200)]
+        // (2400 s: CI's Linux runner takes 15 min, its frames pinned at 50 a game second)
+        [UITest(Kind = "Check", Mods = SplashTests.Mods, StartsAt = StartState.Flight, Craft = "Splash Apollo Pod", CraftDir = "VAB", LaunchSite = "LaunchPad", TimeoutSec = 2400)]
         public static IEnumerator Look_SplashAndWake(TestContext ctx)
         {
             string outDir = Path.Combine(ctx.ResultsDir, "Look");
@@ -198,15 +203,15 @@ namespace WakeSplashEffects.KspTests
                 double Value(List<(string name, double value)> run, string name) => run.First(m => m.name == name).value;
                 measured = runs[0].Select(m => m.name).Where(n => runs.All(r => r.Any(m => m.name == n)))
                                   .Select(n => (n, runs.Average(r => Value(r, n)))).ToList();
-                expected = measured.ToDictionary(m => m.name, m => double.Parse(Fmt(m.value), CultureInfo.InvariantCulture));
-                IEnumerable<string> widest = measured.Select(m => (m.name, w: runs.Max(r => Math.Abs(Value(r, m.name) - m.value)) / Tol(m.name, m.value)))
+                expected = measured.Where(m => !Unchecked(m.name)).ToDictionary(m => m.name, m => double.Parse(Fmt(m.value), CultureInfo.InvariantCulture));
+                IEnumerable<string> widest = measured.Where(m => !Unchecked(m.name)).Select(m => (m.name, w: runs.Max(r => Math.Abs(Value(r, m.name) - m.value)) / Tol(m.name, m.value)))
                                                      .OrderByDescending(x => x.w).Take(3).Select(x => $"{x.name} {x.w:F2}");
                 var section = new List<string>
                 {
                     $"[{setup}]",
                     $"# the mean of {passes} passes (record={passes}), {DateTime.Now:yyyy-MM-dd}; the widest pass against its tolerance: {string.Join(", ", widest)}",
                 };
-                section.AddRange(measured.Select(m => $"{m.name} = {Fmt(m.value)}"));
+                section.AddRange(measured.Where(m => !Unchecked(m.name)).Select(m => $"{m.name} = {Fmt(m.value)}"));
                 string copy = Path.Combine(outDir, BaselineFile), src = SourceBaselinePath();
                 File.WriteAllText(copy, WithSection(BuiltInBaseline(), setup, section));
                 if (src != null && File.Exists(src))
@@ -222,6 +227,7 @@ namespace WakeSplashEffects.KspTests
             {
                 measured = runs[0];
                 ParseBaseline(BuiltInBaseline()).TryGetValue(setup, out expected);
+                expected?.Keys.Where(Unchecked).ToList().ForEach(k => expected.Remove(k));
                 ctx.Record("baseline", expected != null ? $"{setup}: {expected.Count} metrics checked" : $"{setup}: no baseline, recorded only");
             }
             var csv = new StringBuilder("metric,value,low,high,ok\n");
