@@ -68,6 +68,13 @@ namespace WakeSplashEffects
             Release();
         }
 
+        /// <summary>The sea flat again, its textures made anew on the next frame (WakeFx.Restart).</summary>
+        internal void Restart()
+        {
+            Release();
+            acc = 0;
+        }
+
         private void Release()
         {
             foreach (RenderTexture rt in new[] { h0, h1, h2, d0, d1, dm, f0, f1, vis, hm })
