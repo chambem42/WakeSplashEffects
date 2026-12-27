@@ -1,11 +1,11 @@
-"""Two runs of LookTests.Look_SplashAndWake side by side, for a person to judge.
+"""Two runs of the LookTests side by side, for a person to judge.
 
     python tools/look-compare.py BEFORE AFTER OUT_DIR [--labels "0.1.1,this branch"] [--flag 25]
         [--markdown FILE --url URL [--heading TEXT]] [--changed FILE] [--shots]
     python tools/look-compare.py --collect RUN OUT_DIR [--shots]
 
-BEFORE and AFTER are KspTest results folders (or any folder holding the test's Look/look.csv and screenshots, or one
---collect wrote). Writes OUT_DIR/index.html: every metric of both runs, its change and its band (marked: changed by over
+BEFORE and AFTER are KspTest results folders (or any folder holding the tests' Look/look-*.csv and screenshots, or one
+--collect wrote; every look test's metrics merged, their names their own). Writes OUT_DIR/index.html: every metric of both runs, its change and its band (marked: changed by over
 --flag percent and over its tolerance, half its band; or out of its band), then the test's clips (animations) and pictures
 (particles, the wave sim's height, the foam map) before and after; with --shots its screenshots too (left out else:
 the clips show the same moments, cropped, in a tenth of the bytes). The pictures and each run's look.csv are copied
@@ -14,7 +14,7 @@ into OUT_DIR (before/, after/: each as --collect writes it), so the folder can b
 URL/before/..., URL/after/... (where OUT_DIR is served). --changed writes the marked metrics' names. Exits 1, writing
 nothing, when AFTER has no look.csv.
 
---collect copies one run's look.csv and pictures into OUT_DIR, flat: as CI keeps the reference pictures
+--collect copies one run's metrics (merged into look.csv) and pictures into OUT_DIR, flat: as CI keeps the reference pictures
 (KspTests/WakeSplashEffects.KspTests/look-reference/LEG).
 
 With Pillow, the clips are made animated WebP (timed as the test took them; --gif: GIFs, ten times the bytes) and
@@ -37,10 +37,10 @@ ANIM = "webp"
 
 
 def find_look(root):
-    """The run's look.csv and its pictures: {key: path}, keys vid/NAME (Look/clip-NAME/, a folder of frames),
-    look/NAME (Look/*.png) and shot/NAME (the test's screenshots), NAME without its extension; also a folder --collect
-    wrote (look.csv, vid_NAME.webp, look_NAME.png, shot_NAME.jpg)."""
-    csv_path = None
+    """The run's metrics files (each look test's Look/look-NAME.csv; look.csv) and its pictures: {key: path}, keys
+    vid/NAME (Look/clip-NAME/, a folder of frames), look/NAME (Look/*.png) and shot/NAME (the tests' screenshots), NAME
+    without its extension; also a folder --collect wrote (look.csv, vid_NAME.webp, look_NAME.png, shot_NAME.jpg)."""
+    csv_paths = []
     pics = {}
     for dirpath, _dirs, files in os.walk(root):
         parent = os.path.basename(dirpath)
@@ -51,9 +51,8 @@ def find_look(root):
         for f in sorted(files):
             p = os.path.join(dirpath, f)
             stem, ext = os.path.splitext(f)
-            if f == "look.csv":
-                if csv_path is None:
-                    csv_path = p
+            if re.match(r"^look(-[A-Za-z0-9_]+)?\.csv$", f):
+                csv_paths.append(p)
             elif ext.lower() in PIC_EXT:
                 if os.path.samefile(dirpath, root) and re.match(r"^(vid|look|shot)_", f):
                     kind, name = stem.split("_", 1)
@@ -63,7 +62,7 @@ def find_look(root):
                 elif grand == "screenshots":
                     # (NN-name.png, the counter dropped so runs with a different shot count still match)
                     pics.setdefault("shot/" + re.sub(r"^\d+-", "", stem), p)
-    return csv_path, pics
+    return sorted(csv_paths), pics
 
 
 def num(s):
@@ -73,19 +72,36 @@ def num(s):
         return None
 
 
-def read_metrics(path):
+def read_rows(paths):
+    """Every metrics row of the files, in order (a metric in two files: the first)."""
+    seen, out = set(), []
+    for path in paths or []:
+        with open(path, newline="") as fh:
+            for r in csv.DictReader(fh):
+                if r.get("metric") and r["metric"] not in seen:
+                    seen.add(r["metric"])
+                    out.append(r)
+    return out
+
+
+def read_metrics(paths):
     rows = {}
     order = []
-    if path is None:
-        return rows, order
-    with open(path, newline="") as fh:
-        for r in csv.DictReader(fh):
-            v = num(r.get("value"))
-            if v is None or not r.get("metric"):
-                continue
-            rows[r["metric"]] = (v, num(r.get("low")), num(r.get("high")))
-            order.append(r["metric"])
+    for r in read_rows(paths):
+        v = num(r.get("value"))
+        if v is None:
+            continue
+        rows[r["metric"]] = (v, num(r.get("low")), num(r.get("high")))
+        order.append(r["metric"])
     return rows, order
+
+
+def write_merged(paths, dst):
+    """The files' rows as one look.csv."""
+    with open(dst, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["metric", "value", "low", "high", "ok"], extrasaction="ignore", lineterminator="\n")
+        w.writeheader()
+        w.writerows(read_rows(paths))
 
 
 def fmt(v):
@@ -162,11 +178,11 @@ def collect(run, out, shots):
     c, pics = find_look(run)
     if not shots:
         pics = {k: p for k, p in pics.items() if not k.startswith("shot/")}
-    if c is None:
+    if not c:
         print(f"no look.csv under {run}", file=sys.stderr)
         return 1
     os.makedirs(out, exist_ok=True)
-    shutil.copyfile(c, os.path.join(out, "look.csv"))
+    write_merged(c, os.path.join(out, "look.csv"))
     n = sum(copy(p, out, ".", k) is not None for k, p in pics.items())
     print(f"{out}: look.csv and {n} pictures")
     return 0
@@ -201,16 +217,16 @@ def main():
 
     runs = []
     for root in (a.before, a.after):
-        c = None
+        c = []
         pics = {}
         if os.path.isdir(root):
             c, pics = find_look(root)
             if not a.shots:
                 pics = {k: p for k, p in pics.items() if not k.startswith("shot/")}
-        if c is None:
+        if not c:
             print(f"no look.csv under {root}", file=sys.stderr)
         runs.append((read_metrics(c), pics, c))
-    if runs[1][2] is None:
+    if not runs[1][2]:
         return 1
     (m0, order0), pics0, _ = runs[0]
     (m1, order1), pics1, _ = runs[1]
@@ -245,9 +261,9 @@ def main():
         rows.append((k, v0, v1, change, band, "bad" if out_band else "flag" if mark else ""))
 
     for side, root, c in (("before", a.before, runs[0][2]), ("after", a.after, runs[1][2])):
-        if c is not None:
+        if c:
             os.makedirs(os.path.join(a.out, side), exist_ok=True)
-            shutil.copyfile(c, os.path.join(a.out, side, "look.csv"))
+            write_merged(c, os.path.join(a.out, side, "look.csv"))
     pics = []
     order_key = lambda n: ({"vid": 0, "shot": 1}.get(n.split("/", 1)[0], 2), n)
     for n in sorted(set(pics0) | set(pics1), key=order_key):
@@ -286,7 +302,7 @@ tr.bad td {{ background: #f8d7da; }}
 .pair img {{ width: 100%; image-rendering: pixelated; border: 1px solid #ccc; }}
 .heads {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-weight: 600; position: sticky; top: 0; background: #fafafa; padding: 4px 0; }}
 </style></head><body>
-<h1>Splash and wake: {html.escape(labels[0])} vs {html.escape(labels[1])}</h1>
+<h1>Look: {html.escape(labels[0])} vs {html.escape(labels[1])}</h1>
 <p>{summary} (yellow: changed; red: out of band).</p>
 <table><tr><th>metric</th><th>{html.escape(labels[0])}</th><th>{html.escape(labels[1])}</th><th>change</th><th>band</th></tr>
 {trs}

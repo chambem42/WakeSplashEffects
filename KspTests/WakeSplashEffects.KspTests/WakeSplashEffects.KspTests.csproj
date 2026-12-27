@@ -37,6 +37,12 @@
             <_Parameter1>LookBaseline</_Parameter1>
             <_Parameter2>$(MSBuildProjectDirectory)/look-baseline.txt</_Parameter2>
         </AssemblyAttribute>
+        <!-- LookMotion's recorded motions, built in; and where they are, for motion=record to write -->
+        <EmbeddedResource Include="motions\*.motion" LogicalName="motion-%(Filename)" />
+        <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+            <_Parameter1>LookMotions</_Parameter1>
+            <_Parameter2>$(MSBuildProjectDirectory)/motions</_Parameter2>
+        </AssemblyAttribute>
     </ItemGroup>
 
 </Project>

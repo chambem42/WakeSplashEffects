@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# A pull request's LookTests.Look_SplashAndWake pictures and clips beside the reference ones the default branch keeps
+# A pull request's LookTests pictures and clips beside the reference ones the default branch keeps
 # (KspTests/WakeSplashEffects.KspTests/look-reference/LEG), in the pull request's one comment (found by its first line),
 # updated each run. A leg's are new when its metrics changed against the reference's (tools/look-compare.py: by over 25%
 # and over their tolerance, or out of their band), the pull request changed look-baseline.txt, or there is no reference
-# yet: those replace the reference when the pull request merges (.github/ci/look-reference.sh).
+# yet, and the run has every look test the reference has: those replace the reference when the pull request merges
+# (.github/ci/look-reference.sh).
 #
 # The pictures are kept for the comment to show on the branch look-pictures, one commit pushed over each time (no
 # history to grow; with a lease, so two runs at once both land): pr-N/RUN/LEG/before/ and after/ (each as
@@ -38,7 +39,7 @@ body="$RUNNER_TEMP/look-comment.md"
 new=""
 {
   echo "$MARK"
-  echo "### Splash and wake: the reference and this pull request"
+  echo "### Look tests: the reference and this pull request"
   echo
   echo "The default branch's reference pictures (\`look-reference\`) beside this pull request's (${SHA::8}, [run]($RUN_URL))."
   echo
@@ -48,6 +49,20 @@ for leg in $LEGS; do
   if python "$SCRIPT" "$REFERENCE/$leg" "$RESULTS/$leg" "$dest/$leg" --labels "reference,this pull request" \
        --markdown "$RUNNER_TEMP/look-$leg.md" --url "$RAW/$dest/$leg" --heading "${leg^}" --changed "$changed"; then
     why=""
+    # (the look tests the reference has that this run reported nothing of, by their metrics' first word: a shard that
+    # timed out. New pictures then would replace the reference with a folder missing them)
+    missing=""
+    if [ -f "$REFERENCE/$leg/look.csv" ]; then
+      missing=$(comm -23 <(tail -n +2 "$REFERENCE/$leg/look.csv" | cut -d' ' -f1 | sort -u) \
+                         <(tail -n +2 "$dest/$leg/after/look.csv" | cut -d' ' -f1 | sort -u) | tr '\n' ' ')
+    fi
+    if [ -n "$missing" ]; then
+      echo "**${leg^}**: no results of the reference's ${missing% } in this run: the reference stays." >> "$body"
+      echo >> "$body"
+      cat "$RUNNER_TEMP/look-$leg.md" >> "$body"
+      echo >> "$body"
+      continue
+    fi
     if [ ! -f "$REFERENCE/$leg/look.csv" ]; then why="no reference yet"
     elif [ -s "$changed" ]; then why="$(wc -l < "$changed") metrics changed"
     elif [ "$baseline_changed" = true ]; then why="look-baseline.txt changed"

@@ -95,7 +95,7 @@ python Unity/fix_bundle.py GameData/WakeSplashEffects/Shaders/wakesplasheffects.
 `git submodule update --init`). `SplashTests` drops bodies onto still water (a cylinder upright and on its side, a ball,
 a wedge, the Mk1-3 pod at Apollo's size) and surfaces a submarine, recording FAR's water slam and the splash; the crafts
 come from `KspTests/WakeSplashEffects.KspTests.Run/crafts/generator/splash_crafts.py`. FAR's water model makes the slam: until
-a stable FAR release has it, the tests pin FAR's testing release 0.17.0.4 from CKAN. To test another FAR build, point
+a stable FAR release has it, the tests pin FAR's testing release 0.17.0.13 from CKAN. To test another FAR build, point
 `FarGameData` (or `FAR_GAMEDATA`) at its `GameData/FerramAerospaceResearch`; set `KspDir` (or `KSPDIR`) to a KSP install.
 Both go in `KspTests/Directory.Build.props.user`. CustomProceduralParts is built from
 its repository at a pinned commit (`SplashTests.Mods`).
@@ -106,23 +106,38 @@ dotnet build WakeSplashEffects.KspTests.Run
 KSPTEST_EXPLICIT=1 KSPTEST_PARAMS="cylinderDrops=8@5" dotnet test WakeSplashEffects.KspTests.Run --no-build --filter "FullyQualifiedName~Splash_CylinderDrops"
 ```
 
-`LookTests.Look_SplashAndWake` checks how the splash and the wake look: it drops an Apollo-size capsule, then pushes a
-small boat's hull (FAR's NACA 11-A, a flying boat's) along the water, and checks their particles, the wave sim and
-(with Scatterer) the foam painted on the ocean against
-`KspTests/WakeSplashEffects.KspTests/look-baseline.txt`, by setup (stock or Scatterer's version, -batchmode or windowed:
-run Scatterer windowed, as -batchmode paints nothing; the tests calm its sea, `CalmSea.cfg`). It also saves screenshots
-and pictures; to see two runs side by
-side, `python tools/look-compare.py BEFORE_RESULTS AFTER_RESULTS OUT_DIR` writes `OUT_DIR/index.html`, the test's short
-clips of the splash and the wake (animated WebP) among them. In CI a pull request's pictures and clips are shown beside the
+The `LookTests` check how the splashes and wakes look, each against its section of
+`KspTests/WakeSplashEffects.KspTests/look-baseline.txt` by setup (stock or Scatterer's version, -batchmode or windowed:
+run Scatterer windowed, as -batchmode paints nothing; the tests calm its sea, `CalmSea.cfg`): their particles, the wave
+sim and (with Scatterer) the foam painted on the ocean.
+
+- `Look_ApolloPodSplash`: an Apollo-size capsule dropped as under its parachutes.
+- `Look_Naca11AHull`: a small boat's hull (FAR's NACA 11-A, a flying boat's) pushed along the water.
+- `Look_SubmarineSurfacing`: a submarine's emergency surfacing (DARPA SUBOFF's hull, its main ballast blown).
+- `Look_A300Ditching`: the stock Stearwing A300 airliner ditching as FAR's `Ditch_GearAndEnginesDrag` does (65 m/s, 10 deg nose up, flaps 3, gear down, 28 t); it runs about 4 fuselage lengths.
+- `Look_ConcordeDitching`: a delta, FAR's real-aircraft Concorde (B9 Procedural Wings, AJE engines, Kerbal Foundries
+  gear), ditching nose high as Concorde lands: its tail in first, then its nose.
+
+The surfacing and the ditchings replay a recorded motion (`KspTests/WakeSplashEffects.KspTests/motions`, built into the
+tests), so they check this mod's effects alone: FAR moved the craft when it was recorded, and a FAR change or a chaotic
+run (which of an airliner's bottoms fail) would otherwise change the look as much as a change to the mod. After each
+physics step the craft is where the recording had it, each part where it was let go, moving as it was; FAR's forces
+don't reach it. The effects start afresh as it is let go and keep their own random sequence (seeded by the tests) and
+clock, so passes over the same motion throw nearly the same spray. `KSPTEST_PARAMS="motion=physics"`
+runs them on FAR live; `motion=record` records a new motion (after a FAR change meant to alter it, or a craft's), then
+record the baselines. They also record how the craft moved (touchdown, how far it ran on, its pitch, its bounces),
+unchecked, and fail if a ditching plane breaks up or a part flies off faster than 1.5 x its speed (a kraken). Each test saves screenshots, pictures and short clips; to see two runs side by
+side, `python tools/look-compare.py BEFORE_RESULTS AFTER_RESULTS OUT_DIR` writes `OUT_DIR/index.html`, the clips
+(animated WebP) among them. In CI a pull request's pictures and clips are shown beside the
 reference ones the default branch keeps (`KspTests/WakeSplashEffects.KspTests/look-reference`, one folder a CI leg) in
 a comment on it; when its metrics changed past their noise (or it changed `look-baseline.txt`), its pictures replace the
 reference as it merges (`.github/workflows/look-reference.yml`, a commit by the Actions bot). A leg with no reference
 gets the default branch's own pictures on its next push (Tests run by hand with `look-reference` = `force` replaces
 them all). After a change
-meant to alter the look, record the new baseline in each setup and commit it with the change:
+meant to alter the look, record the new baselines in each setup, one test at a time, and commit them with the change:
 
 ```
-KSPTEST_PARAMS="record=3" dotnet test WakeSplashEffects.KspTests.Run --no-build --filter "FullyQualifiedName~Look_SplashAndWake"
+KSPTEST_PARAMS="record=3" dotnet test WakeSplashEffects.KspTests.Run --no-build --filter "FullyQualifiedName~Look_ConcordeDitching"
 ```
 
 CI (`.github/workflows/tests.yml`) runs them through KspTest's reusable workflow on Windows and Linux, building the mod

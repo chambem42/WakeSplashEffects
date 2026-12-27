@@ -25,7 +25,7 @@ namespace WakeSplashEffects.KspTests
             "https://github.com/chambem42/CustomProceduralParts@516829fdbbf52b1725ed67ca4122d65d5eda0f32/GameData/CustomProceduralParts" +
             "?build=Source/CustomProceduralParts.csproj";
 
-        private const double OreUnitsPerM3 = 139.664;              // ProceduralParts' Ore tank
+        internal const double OreUnitsPerM3 = 139.664;              // ProceduralParts' Ore tank
 
         // Each body's particles, by kind, from its 4 t drop from 20 m (the first of the default drops; the later ones carry
         // the last one's wallowing, a capsule's most), measured 2026-11-24 at 165 and at 50 frames a game second (maxFps=20,
@@ -947,7 +947,7 @@ namespace WakeSplashEffects.KspTests
             }
         }
 
-        private const double SubHalfLength = 85.75 / 2;   // (crafts/generator/splash_crafts.py)
+        internal const double SubHalfLength = 85.75 / 2;   // (crafts/generator/splash_crafts.py)
         internal const double ApolloPodLow = 1.377;        // (crafts/Splash Apollo Pod.craft: the pod's bottom node and the shield's height, x1.564)
 
         private static string F(double x) => x.ToString("G5", CultureInfo.InvariantCulture);
