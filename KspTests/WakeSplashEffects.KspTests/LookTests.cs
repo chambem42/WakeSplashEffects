@@ -183,15 +183,19 @@ namespace WakeSplashEffects.KspTests
 
         /// <summary>
         /// A submarine's emergency surfacing, as Splash_SubmarineSurfacing's default (crafts/Splash Submarine.craft, DARPA
-        /// SUBOFF's hull, 85.8 m long: neutral 40 m down at 8 m/s, its main ballast blown, bow up first), watched abeam from
+        /// SUBOFF's hull, 85.8 m long: neutral 40 m down at 8 m/s, its main ballast blown, the bow out first), watched abeam from
         /// 160 m: its particles 1, 3 and 6 s after its bow breaks the surface, round the point it was aimed at, the wave sim
-        /// there at 6 s; how it came up recorded (not checked: FAR's); clip-sub from just before the bow breaks the surface. Its motion
-        /// replayed, motions/sub.motion (LookMotion)
+        /// there at 6 s; how it came up recorded (FAR's), checked only for a breach (20 deg nose up or more); clip-sub from
+        /// just before the bow breaks the surface. Its motion replayed, motions/sub.motion (LookMotion)
         /// </summary>
         [UITest(Kind = "Check", Mods = SplashTests.Mods, StartsAt = StartState.Flight, Craft = "Splash Submarine", CraftDir = "VAB", LaunchSite = "LaunchPad", TimeoutSec = 2400)]
         public static IEnumerator Look_SubmarineSurfacing(TestContext ctx) =>
             Run(ctx, nameof(Look_SubmarineSurfacing), "sub", SubPass,
-                (pc, which) => Assert.True(Over(pc.Metrics, "sub spray made", 0), "the surfacing made spray" + which));
+                (pc, which) =>
+                {
+                    Assert.True(Over(pc.Metrics, "sub motion pitch max deg", 20), "it came up bow first, 20 deg or more nose up (else no breach to look at)" + which);
+                    Assert.True(Over(pc.Metrics, "sub spray made", 0), "the surfacing made spray" + which);
+                });
 
         /// <summary>
         /// The stock Stearwing A300 airliner ditching as FAR's Ditch_GearAndEnginesDrag does, a pilot's ditch: 10 deg nose up,
@@ -887,10 +891,11 @@ namespace WakeSplashEffects.KspTests
             TestContext ctx = pc.Ctx;
             // Splash_SubmarineSurfacing's emergency blow: neutral subDepth m down (40) at subSpeed m/s (8), its main ballast
             // fore and aft (subTankArm m either side of its buoyancy, 26) together subReserve of its displacement (0.12), the
-            // forward tanks blown over subForeTime s (6), the after ones from subAftStart s (3) over subAftTime s (10)
+            // forward tanks blown over subForeTime s (6), the after ones from subAftStart s (20: after the bow is out) over
+            // subAftTime s (10); started subBreachAhead m (135) short of the aim point, so it breaks the surface and falls back there
             double depth = ctx.ParamDouble("subDepth", 40), speed = ctx.ParamDouble("subSpeed", 8), watch = ctx.ParamDouble("subWatch", 30);
-            double reserve = ctx.ParamDouble("subReserve", 0.12), arm = ctx.ParamDouble("subTankArm", 26), ahead = ctx.ParamDouble("subBreachAhead", 70);
-            double foreTime = ctx.ParamDouble("subForeTime", 6), aftStart = ctx.ParamDouble("subAftStart", 3), aftTime = ctx.ParamDouble("subAftTime", 10);
+            double reserve = ctx.ParamDouble("subReserve", 0.12), arm = ctx.ParamDouble("subTankArm", 26), ahead = ctx.ParamDouble("subBreachAhead", 135);
+            double foreTime = ctx.ParamDouble("subForeTime", 6), aftStart = ctx.ParamDouble("subAftStart", 20), aftTime = ctx.ParamDouble("subAftTime", 10);
             double comFwd = ctx.ParamDouble("subCoMForward", 3.33), comBelow = ctx.ParamDouble("subCoMBelow", 0.5);
             using (var s = new Scope())
             {

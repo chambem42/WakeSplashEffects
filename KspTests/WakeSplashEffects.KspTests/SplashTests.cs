@@ -547,14 +547,14 @@ namespace WakeSplashEffects.KspTests
             // an emergency blow (subBlow, default): neutral at subDepth (default 40) running level at subSpeed (default 8 m/s),
             // its main ballast tanks fore and aft (subTankArm m either side of its buoyancy, default 26), together subReserve of
             // its displacement (default 0.12: a boat's reserve buoyancy), blown from the moment it is let go: the forward ones
-            // over subForeTime s (default 6), the after ones from subAftStart s (default 3) over subAftTime s (default 10):
-            // bow up first, then up, then afloat on its reserve. Else (subBlow=false) subMass of the water at subDepth (20),
-            // pitched subPitch deg up (25)
+            // over subForeTime s (default 6), the after ones from subAftStart s (default 20, after the bow is out: blown
+            // sooner they lift it level, no breach) over subAftTime s (default 10): bow up and out, back down, then afloat.
+            // Else (subBlow=false) subMass of the water at subDepth (20), pitched subPitch deg up (25)
             bool blow = ctx.Param("subBlow") != "false";
             double share = ctx.ParamDouble("subMass", 0.88), depth = ctx.ParamDouble("subDepth", blow ? 40 : 20), pitch = ctx.ParamDouble("subPitch", blow ? 0 : 25);
             double speed = ctx.ParamDouble("subSpeed", 8), watch = ctx.ParamDouble("watchSec", 30), recordDelay = ctx.ParamDouble("recordDelay", 0);
             double reserve = ctx.ParamDouble("subReserve", 0.12), arm = ctx.ParamDouble("subTankArm", 26);
-            double foreTime = ctx.ParamDouble("subForeTime", 6), aftStart = ctx.ParamDouble("subAftStart", 3), aftTime = ctx.ParamDouble("subAftTime", 10);
+            double foreTime = ctx.ParamDouble("subForeTime", 6), aftStart = ctx.ParamDouble("subAftStart", 20), aftTime = ctx.ParamDouble("subAftTime", 10);
             bool crashWas = CheatOptions.NoCrashDamage, jointsWas = CheatOptions.UnbreakableJoints;
             CheatOptions.NoCrashDamage = true;
             CheatOptions.UnbreakableJoints = true;
@@ -605,7 +605,7 @@ namespace WakeSplashEffects.KspTests
                 Vector3 up0 = (body.GetWorldSurfacePosition(lat, lon, 0) - body.position).normalized;
                 Vector3 fwd = Vector3.ProjectOnPlane(cam.mainCamera.transform.forward, up0).normalized;
                 Vector3 heading = Vector3.Cross(up0, fwd).normalized;    // (to the camera's right)
-                double ahead = blow ? ctx.ParamDouble("subBreachAhead", 70) : depth / Math.Tan(pitch * Math.PI / 180);   // (from its start to where it breaks the surface)
+                double ahead = blow ? ctx.ParamDouble("subBreachAhead", 135) : depth / Math.Tan(pitch * Math.PI / 180);   // (from its start to where it breaks the surface)
                 ctx.Record("start", $"its middle {depth:F1} m deep, {ahead:F1} m short of the point it is aimed to break the surface, " +
                                     $"pitched {pitch:F1} deg up, {speed:F1} m/s along its axis");
 
