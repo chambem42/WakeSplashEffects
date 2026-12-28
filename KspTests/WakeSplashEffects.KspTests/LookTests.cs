@@ -157,7 +157,8 @@ namespace WakeSplashEffects.KspTests
         /// An Apollo-size capsule (crafts/Splash Apollo Pod.craft; 4 t: mass param) dropped from 20 m (dropHeight) onto the
         /// sea at noon, hanging as under its parachutes (capsuleTilt, capsuleTiltAzimuth, capsuleCoM: Splash_ApolloPodDrops'),
         /// watched from 30 m off, 8 deg down: its particles at 0.5, 1 and 3 s after it reaches the water, the wave sim and
-        /// foam map round the spot at 3 s, a screenshot at each; clip-splash.
+        /// foam map round the spot at 3 s, a screenshot at each; clip-splash. Its motion replayed, motions/apollo.motion
+        /// (LookMotion)
         /// </summary>
         [UITest(Kind = "Check", Mods = SplashTests.Mods, StartsAt = StartState.Flight, Craft = "Splash Apollo Pod", CraftDir = "VAB", LaunchSite = "LaunchPad", TimeoutSec = 1800)]
         public static IEnumerator Look_ApolloPodSplash(TestContext ctx) =>
@@ -664,7 +665,11 @@ namespace WakeSplashEffects.KspTests
                     TestTools.Still(v);
                     yield return fixedWait;
                 }
-                // (the mod's random draws seeded: the same splash each run, as far as the physics repeats)
+                // (from here its motion as recorded: LookMotion; motion=record records it, motion=physics leaves it to FAR,
+                // whose drop strayed from machine to machine: CI's splash cloud 2439 - 3452 against 2508 here)
+                LookMotion motion = LookMotion.Start(ctx, "apollo", v, () => body.GetWorldSurfacePosition(lat, lon, 0), pc.OutDir);
+                s.Undo(motion.Dispose);
+                // (the mod's random draws seeded: the same splash each run)
                 SeedSpray(ctx.Param("seed") != null ? (int)ctx.ParamDouble("seed", 1) : 1);
                 Dictionary<string, long> counts0 = WakeCounts.Snapshot();
                 double fall = Math.Sqrt(2 * dropHeight / 9.81);
@@ -711,6 +716,8 @@ namespace WakeSplashEffects.KspTests
                 while (Planetarium.GetUniversalTime() - tHit < 6)
                     yield return fixedWait;
                 Clip.End(ref clipGo);
+                motion.Dispose();
+                ctx.Record("motion", motion.Said);
             }
         }
 
