@@ -28,39 +28,40 @@ namespace WakeSplashEffects.KspTests
         internal const double OreUnitsPerM3 = 139.664;              // ProceduralParts' Ore tank
 
         // Each body's particles, by kind, from its 4 t drop from 20 m (the first of the default drops; the later ones carry
-        // the last one's wallowing, a capsule's most), measured 2026-11-24 at 165 and at 50 frames a game second (maxFps=20,
-        // as a CI runner draws) and averaged: the two within ~20% of each other for every kind of 50 or more. Kinds left
-        // out had 0.
+        // the last one's wallowing, a capsule's most), measured 2026-12-27 with FAR 0.17.0.13 at 119 and at 50 frames a game
+        // second (maxFps=20, as a CI runner draws) and averaged: the two within ~20% of each other for every kind of 50 or
+        // more. Kinds left out had 0. (With FAR 0.17.0.4 the cylinders laid hull foam, 86 - 109, only on the drops they
+        // floated after, so drifting sideways; with 0.17.0.13 they lay none)
         private const double CheckMass = 4, CheckHeight = 20;
 
         private static readonly Dictionary<string, Dictionary<string, long>> Baseline = new Dictionary<string, Dictionary<string, long>>
         {
             ["Cylinder"] = new Dictionary<string, long>
             {
-                ["skirt"] = 1406, ["sheet"] = 341, ["spray"] = 1420, ["splash cloud"] = 2224, ["haze"] = 2, ["mist"] = 206,
-                ["splash mist"] = 480, ["foam"] = 86, ["splash foam"] = 364, ["upwell"] = 328,
+                ["skirt"] = 1407, ["sheet"] = 499, ["spray"] = 1806, ["splash cloud"] = 2250, ["haze"] = 2, ["mist"] = 234,
+                ["splash mist"] = 477, ["splash foam"] = 373, ["upwell"] = 322,
             },
             ["SideCylinder"] = new Dictionary<string, long>
             {
-                ["skirt"] = 1551, ["sheet"] = 274, ["spray"] = 1152, ["splash cloud"] = 2205, ["haze"] = 4, ["mist"] = 215,
-                ["splash mist"] = 461, ["foam"] = 109, ["splash foam"] = 415, ["upwell"] = 319,
+                ["skirt"] = 1474, ["sheet"] = 362, ["spray"] = 1400, ["splash cloud"] = 2117, ["haze"] = 5, ["mist"] = 212,
+                ["splash mist"] = 436, ["splash foam"] = 385, ["upwell"] = 314,
             },
             ["Sphere"] = new Dictionary<string, long>
             {
-                ["skirt"] = 856, ["sheet"] = 461, ["spray"] = 1360, ["slam spray"] = 5, ["splash cloud"] = 699, ["haze"] = 2,
-                ["mist"] = 150, ["splash mist"] = 153, ["splash foam"] = 252, ["upwell"] = 322,
+                ["skirt"] = 856, ["sheet"] = 627, ["spray"] = 1514, ["slam spray"] = 10, ["splash cloud"] = 673, ["haze"] = 1,
+                ["mist"] = 155, ["splash mist"] = 147, ["splash foam"] = 263, ["upwell"] = 317,
             },
             // (an edge-down wedge throws no skirt and no splash cloud: its waterline spreads slower than it goes in. Its sheet and
-            // spray halve at CI's 26 frames a game second: sheet 460-529, spray 1561-1803 there, against 976 and 2541 measured
-            // as above; set between, so either is within its factor of 2)
+            // spray are less at CI's 26 frames a game second: sheet 1240-1617, spray 2098-2417 there, against 2011 and 3178
+            // measured as above; set between, so either is within its factor of 2)
             ["Wedge"] = new Dictionary<string, long>
             {
-                ["sheet"] = 700, ["spray"] = 2000, ["mist"] = 22,
+                ["sheet"] = 1600, ["spray"] = 2600, ["mist"] = 22,
             },
             ["Capsule"] = new Dictionary<string, long>
             {
-                ["skirt"] = 2716, ["sheet"] = 508, ["spray"] = 1761, ["slam spray"] = 2, ["splash cloud"] = 2358, ["haze"] = 10,
-                ["mist"] = 372, ["splash mist"] = 470, ["foam"] = 76, ["splash foam"] = 703, ["upwell"] = 332,
+                ["skirt"] = 2670, ["sheet"] = 600, ["spray"] = 1994, ["slam spray"] = 2, ["splash cloud"] = 2281, ["haze"] = 7,
+                ["mist"] = 384, ["splash mist"] = 474, ["foam"] = 90, ["splash foam"] = 715, ["upwell"] = 312,
             },
         };
 
