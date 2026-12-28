@@ -1422,8 +1422,8 @@ namespace WakeSplashEffects.KspTests
                     if (tTouch >= 0 && !simDone && t - tTouch >= simAt)
                     {
                         simDone = true;
-                        // (framed on it, 60 m fore and aft, 45 m abeam; the picture cropped to where the sim reaches: its
-                        // square follows the camera's aim, so may end short of the craft)
+                        // (framed on it, 60 m fore and aft, 45 m abeam; the picture cropped to where the sim reaches: its square
+                        // is on the active vessel while it makes waves, so should reach all of it)
                         if (Sea(Frame.At(body, v.CoM, heading), -60, 60, -45, 45, 1).TryGetValue("sim height", out Grid g))
                         {
                             pc.M($"{P} sim rms m", g.Rms((x, z) => new Vector2(x, z).magnitude < 40));

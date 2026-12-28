@@ -608,12 +608,19 @@ namespace WakeSplashEffects
             skirt.SetParticles(skirtBuf, n);
         }
         private float nextPurge, nextLog;
+
+        /// <summary>When the active vessel last gave the wave sim its footprint (Now; long ago: never): the sim's square
+        /// is kept on it a while after (WaveSim.Focus).</summary>
+        public static float ActiveInSimAt { get; private set; } = float.NegativeInfinity;
+
         private int emittedFoam, emittedSpray, emittedMist;
 
         private void Awake()
         {
             Instance = this;
             rng = SeededState(System.Environment.TickCount);
+            // (a scene's own: a revert or a new flight starts with nothing in the water)
+            ActiveInSimAt = float.NegativeInfinity;
             StartCoroutine(StepSampler());
         }
 
@@ -671,6 +678,7 @@ namespace WakeSplashEffects
                 fx.splashes.Clear();
                 fx.clock = 0;
                 fx.nextPurge = fx.nextLog = fx.nextFxSearch = 0;
+                ActiveInSimAt = float.NegativeInfinity;
             }
             WaveSim.Instance?.Restart();
             WakeSounds.Instance?.Restart();
@@ -1626,6 +1634,7 @@ namespace WakeSplashEffects
             // (a moving hull's deep parts make little surface wave: its waves, k = g / V^2, feel its depth d as
             // (1 - e^-kd) / k: a 4.4 m deep ship at 4 m/s as a 1.5 m one; WaveSim's push takes it so)
             float kWave = 9.81f / Mathf.Max(0.25f, (float)(v.horizontalSrfSpeed * v.horizontalSrfSpeed));
+            int blobs0 = SimBlobs.Count;
             if (cfg.waveSim && simW > 0.01f)
                 foreach (Cut c in cuts)
                 {
@@ -1713,6 +1722,8 @@ namespace WakeSplashEffects
                         });
                     }
                 }
+            if (SimBlobs.Count > blobs0 && v == FlightGlobals.ActiveVessel)
+                ActiveInSimAt = Clock;
             if (cuts.Count == 0)
                 return;
 
