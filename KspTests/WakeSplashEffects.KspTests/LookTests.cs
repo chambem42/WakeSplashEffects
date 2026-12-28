@@ -205,7 +205,7 @@ namespace WakeSplashEffects.KspTests
         /// 5.6 g, 2026-12-27) and NASA TM X-2445's trimmed transport (3-6 lengths, about 3 g). Dropped from 3 m at 55 m/s, 6 deg
         /// and its full 54 t, gear up, it pitched over as it fell, its nacelles in first at 9 m/s down, their bottoms failed
         /// (FAR's bottom failure, since c4b53604): 1 length at 10-14 g. The camera following it 70 m off (a300CamDistance). Its particles 0.5 and 1 s after it touches the water, the
-        /// wake behind it after 20 s (a300Watch); how it ran recorded (not checked: FAR's): touchdown, how far it ran on, its
+        /// wave sim round it 8 s after, stopped (a300SimAt; where the sim reaches), its foam trail after 20 s (a300Watch); how it ran recorded (not checked: FAR's): touchdown, how far it ran on, its
         /// pitch and how fast its nose went down, its bounces, the parts it lost and its fastest part; clip-a300. Checked: it
         /// stays whole, no part faster than 1.5 x its speed (a kraken: FAR 0.17.0.4's wet wings flung the Concorde's apart). Its motion
         /// replayed, motions/a300.motion (LookMotion; motion=physics: FAR's, live)
@@ -1036,6 +1036,8 @@ namespace WakeSplashEffects.KspTests
             public int Flaps;
             public bool GearDown;
             public int CropW, CropH;
+            // (the wave sim's look, s after it touches the water: stopped, before it drifts (PSimAt))
+            public double SimAt = 8;
         }
 
         private static readonly Ditch A300 = new Ditch { Prefix = "a300", Speed = 65, Pitch = 10, Sink = 1.5, Height = 0.3, Fuel = 0.1, Mass = 28, Flaps = 3, GearDown = true, CamDistance = 70, CamPitch = 10, Watch = 20, CropW = 1300, CropH = 420 };
@@ -1318,13 +1320,14 @@ namespace WakeSplashEffects.KspTests
                 int bounces = 0;
                 Vector3d touchAt = Vector3d.zero;
                 // (each sample over a window: 5 looks 0.2 s apart round it, each metric their mean, as the ditching is chaotic and
-                // one moment's spray strays far; the wake behind it the mean of 3 looks 2, 3 and 4 s after it touches the water, while it
-                // still ploughs on)
+                // one moment's spray strays far; the wave sim round it once, PSimAt s after it touches the water (Ditch.SimAt):
+                // stopped, as the sim makes a craft's waves only under 3 m/s (the analytic Kelvin wake faster), before it
+                // drifts on in waves of its own)
                 var schedule = new[] { 0.5, 1 }.SelectMany(c => new[] { -0.4, -0.2, 0, 0.2, 0.4 }.Select(o => (t: c + o, c, o))).OrderBy(x => x.t).ToList();
                 var windows = new Dictionary<double, Window>();
                 int next = 0;
-                var simRms = new List<double>();
-                double simNext = double.MaxValue;
+                double simAt = ctx.ParamDouble(P + "SimAt", d.SimAt);
+                bool simDone = false;
                 t0 = Planetarium.GetUniversalTime();
                 while (Planetarium.GetUniversalTime() - t0 < watch)
                 {
@@ -1379,7 +1382,6 @@ namespace WakeSplashEffects.KspTests
                     {
                         tTouch = t;
                         touchAt = v.CoMD;
-                        simNext = t + 2;
                     }
                     if (tTouch >= 0)
                     {
@@ -1410,11 +1412,17 @@ namespace WakeSplashEffects.KspTests
                         if (o > 0.3)
                             w.Emit(pc, $"{P} {c:0.#}s", DitchKinds);
                     }
-                    if (t >= simNext && simRms.Count < 3)
+                    if (tTouch >= 0 && !simDone && t - tTouch >= simAt)
                     {
-                        simNext += 1;
-                        if (Sea(Frame.At(body, v.CoM, heading), -200, 40, -60, 60, 1).TryGetValue("sim height", out Grid g))
-                            simRms.Add(g.Rms((x, z) => x < -10 && x > -150 && Math.Abs(z) < 20));
+                        simDone = true;
+                        // (framed on it, 60 m fore and aft, 45 m abeam; the picture cropped to where the sim reaches: its
+                        // square follows the camera's aim, so may end short of the craft)
+                        if (Sea(Frame.At(body, v.CoM, heading), -60, 60, -45, 45, 1).TryGetValue("sim height", out Grid g))
+                        {
+                            pc.M($"{P} sim rms m", g.Rms((x, z) => new Vector2(x, z).magnitude < 40));
+                            pc.M($"{P} sim peak m", g.MaxAbs((x, z) => new Vector2(x, z).magnitude < 40));
+                            SavePng(Path.Combine(pc.OutDir, $"{P}-sim-height.png"), g.Draw(diverging: true, px: 3, crop: true));
+                        }
                     }
                     if (tTouch >= 0 && t - tTouch > 8)
                         Clip.End(ref clipGo);
@@ -1433,13 +1441,6 @@ namespace WakeSplashEffects.KspTests
                         pc.M($"{P} foam trail m", Trail(foam.Where(p => Math.Abs(p.z) < 40).Select(p => -p.x), 8));
                     SavePng(Path.Combine(pc.OutDir, $"{P}-particles-top.png"), DrawParticles(ps, -250, 40, -60, 60, 2, side: false));
                     Dictionary<string, Grid> sea = Sea(f, -200, 40, -60, 60, 1);
-                    if (sea.TryGetValue("sim height", out Grid hgt))
-                    {
-                        if (simRms.Count > 0)
-                            pc.M($"{P} sim rms behind m", simRms.Average());
-                        pc.M($"{P} sim peak m", hgt.MaxAbs((x, z) => x < 20));
-                        SavePng(Path.Combine(pc.OutDir, $"{P}-sim-height.png"), hgt.Draw(diverging: true, px: 2));
-                    }
                     if (sea.TryGetValue("foam", out Grid fm))
                     {
                         pc.M($"{P} foam map cover", fm.Share(0.1f, (x, z) => x < 0 && x > -150 && Math.Abs(z) < 30));
@@ -1787,13 +1788,26 @@ namespace WakeSplashEffects.KspTests
             // 0, full colour at HeightScale m and past it (one scale for every run, so a change in size shows)
             public const float HeightScale = 0.15f;
 
-            public Texture2D Draw(bool diverging, int px)
+            // (crop: only the box the texture reaches, when it reaches any of it)
+            public Texture2D Draw(bool diverging, int px, bool crop = false)
             {
-                var img = new Color32[Nx * Nz];
-                for (int k = 0; k < Nz; k++)
-                    for (int i = 0; i < Nx; i++)
+                int i0 = 0, i1 = Nx - 1, k0 = 0, k1 = Nz - 1;
+                if (crop && V.Any(x => !float.IsNaN(x)))
+                {
+                    i0 = Nx; i1 = -1; k0 = Nz; k1 = -1;
+                    for (int k = 0; k < Nz; k++)
+                        for (int i = 0; i < Nx; i++)
+                            if (!float.IsNaN(At(i, k)))
+                            {
+                                i0 = Math.Min(i0, i); i1 = Math.Max(i1, i); k0 = Math.Min(k0, k); k1 = Math.Max(k1, k);
+                            }
+                }
+                int w = i1 - i0 + 1, h = k1 - k0 + 1;
+                var img = new Color32[w * h];
+                for (int k = 0; k < h; k++)
+                    for (int i = 0; i < w; i++)
                     {
-                        float a = At(i, k);
+                        float a = At(i0 + i, k0 + k);
                         Color c;
                         if (float.IsNaN(a))
                             c = new Color(0.25f, 0.25f, 0.25f);
@@ -1804,9 +1818,9 @@ namespace WakeSplashEffects.KspTests
                         }
                         else
                             c = Color.Lerp(new Color(0.02f, 0.1f, 0.2f), Color.white, Mathf.Clamp01(a));
-                        img[k * Nx + i] = c;
+                        img[k * w + i] = c;
                     }
-                return Scaled(img, Nx, Nz, px);
+                return Scaled(img, w, h, px);
             }
         }
 
