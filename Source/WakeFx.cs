@@ -2430,9 +2430,11 @@ namespace WakeSplashEffects
                 // (a part going in after another of its craft, in the same splash (a pod after its heat shield): thrown the
                 // way that one's sheet went, if more one-sidedly than its own waterline would have it (its own sweep is of
                 // its side wall meeting water the first has already parted), and no faster than three times its speed in)
+                // (later: by over half a physics step, a step or more after. Over 0.02 s, a pod a step after its shield was
+                // later or not by the float clock's rounding: Apollo's skirt 3268 or 3753 by the run)
                 float later = 1;
                 int first = splashVessel != null ? holes.FindIndex(h => h.v == splashVessel && Clock - h.t0 < 1 && h.r > 0.05f) : -1;
-                if (first >= 0 && Clock - sp.since > holes[first].t0 + 0.02f)
+                if (first >= 0 && Clock - sp.since > holes[first].t0 + 0.01f)
                 {
                     Vector3 way = holes[first].shift / holes[first].r;
                     var theirs = new Vector2(Vector3.Dot(way, f), Vector3.Dot(way, s));
