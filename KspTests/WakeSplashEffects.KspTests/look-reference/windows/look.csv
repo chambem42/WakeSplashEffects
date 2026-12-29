@@ -1,0 +1,227 @@
+metric,value,low,high,ok
+wake foam alive,809.143,538.3,1118,yes
+wake skirt alive,0,-30,30,yes
+wake spray alive,293.571,193.2,401.2,yes
+wake spray top m,0.0491994,-0.9485,1.052,yes
+wake sheet alive,252,161.1,334.5,yes
+wake sheet top m,0.0985581,-0.902,1.098,yes
+wake upwell alive,0,-30,30,yes
+wake mist alive,68.1429,41.24,101.2,yes
+wake foam trail m,96,63.26,131.4,yes
+wake foam width m,8.30194,5.405,11.23,yes
+wake sim rms behind m,0.0603683,0.04048,0.08408,yes
+wake sim rms beside m,0.00346673,-0.001441,0.008559,yes
+wake sim peak m,0.648676,,,
+wake sim foam cover,0,-0.02,0.02,yes
+wake foam made,1382,909.4,1889,yes
+wake skirt made,0,-30,30,yes
+wake spray made,7026,4560,9472,yes
+wake sheet made,4568,2955,6137,yes
+wake upwell made,0,-30,30,yes
+sub 1s skirt alive,0,-30,30,yes
+sub 1s sheet alive,4232,2747,5705,yes
+sub 1s sheet top m,4.37825,1.084,7.588,yes
+sub 1s sheet reach m,15.4832,10.06,20.9,yes
+sub 1s spray alive,9220,5994,1.245E+04,yes
+sub 1s spray top m,5.33665,1.345,9.415,yes
+sub 1s spray reach m,15.6936,10.21,21.21,yes
+sub 1s slam spray alive,198,129.2,268.2,yes
+sub 1s slam spray top m,3.64169,0.921,6.447,yes
+sub 1s slam spray reach m,16.1989,10.47,21.74,yes
+sub 1s splash cloud alive,0,-30,30,yes
+sub 1s mist alive,1021,663.7,1378,yes
+sub 1s mist top m,1.8075,0.4518,3.162,yes
+sub 1s mist reach m,18.3327,11.91,24.75,yes
+sub 1s foam alive,51,21,81,yes
+sub 1s upwell alive,0,-30,30,yes
+sub 3s skirt alive,0,-30,30,yes
+sub 3s sheet alive,807,524.1,1089,yes
+sub 3s sheet top m,0.124542,-0.8822,1.118,yes
+sub 3s sheet reach m,10.7141,6.936,14.4,yes
+sub 3s spray alive,1813,1173,2435,yes
+sub 3s spray top m,0.063837,-0.9367,1.063,yes
+sub 3s spray reach m,19.6217,12.62,26.22,yes
+sub 3s slam spray alive,4,-26,34,yes
+sub 3s splash cloud alive,0,-30,30,yes
+sub 3s mist alive,1497,973.1,2021,yes
+sub 3s mist top m,2.99546,0.7488,5.241,yes
+sub 3s mist reach m,22.0865,14.36,29.82,yes
+sub 3s foam alive,148,96.2,199.8,yes
+sub 3s upwell alive,0,-30,30,yes
+sub 6s skirt alive,0,-30,30,yes
+sub 6s sheet alive,11,-19,41,yes
+sub 6s spray alive,858,557.2,1157,yes
+sub 6s spray top m,31.0756,7.708,53.95,yes
+sub 6s spray reach m,76.8123,49.95,103.7,yes
+sub 6s slam spray alive,2018,1308,2716,yes
+sub 6s slam spray top m,11.124,2.77,19.39,yes
+sub 6s slam spray reach m,47.0514,30.6,63.54,yes
+sub 6s splash cloud alive,0,-30,30,yes
+sub 6s mist alive,1220,793,1647,yes
+sub 6s mist top m,2.8852,0.7213,5.049,yes
+sub 6s mist reach m,31.9197,20.75,43.09,yes
+sub 6s foam alive,223,145,301.1,yes
+sub 6s upwell alive,0,-30,30,yes
+sub 6s sim rms m,0.0671669,0.04707,0.09777,yes
+sub 6s sim peak m,1.36675,,,
+sub skirt made,0,-30,30,yes
+sub sheet made,16790,1.091E+04,2.267E+04,yes
+sub spray made,37961,2.467E+04,5.125E+04,yes
+sub slam spray made,3093,2010,4176,yes
+sub splash cloud made,0,-30,30,yes
+sub mist made,3485,2265,4705,yes
+sub foam made,571,371.2,770.9,yes
+sub upwell made,0,-30,30,yes
+sub motion breach s,11.2,,,
+sub motion highest m,17.0907,,,
+sub motion pitch max deg,32.4996,,,
+a300 0.5s skirt alive,147,96.72,200.9,yes
+a300 0.5s sheet alive,51,20.07,80.07,yes
+a300 0.5s spray alive,170.6,112.3,233.3,yes
+a300 0.5s slam spray alive,0.8,-29,31,yes
+a300 0.5s splash cloud alive,184.6,121.6,252.5,yes
+a300 0.5s mist alive,34.4,4.87,64.87,yes
+a300 0.5s foam alive,195.6,127.7,265.3,yes
+a300 0.5s upwell alive,0,-30,30,yes
+a300 1s skirt alive,467.2,307.9,639.5,yes
+a300 1s skirt top m,2.39212,0.6765,4.736,yes
+a300 1s skirt reach m,10.5913,6.884,14.3,yes
+a300 1s sheet alive,186,117.7,244.5,yes
+a300 1s sheet top m,4.37915,1.142,7.996,yes
+a300 1s sheet reach m,16.8097,10.89,22.61,yes
+a300 1s spray alive,518.2,337.1,700.1,yes
+a300 1s spray top m,3.3459,0.9738,6.816,yes
+a300 1s spray reach m,17.907,11.49,23.87,yes
+a300 1s slam spray alive,3.2,-26,34,yes
+a300 1s splash cloud alive,638.4,420.2,872.8,yes
+a300 1s splash cloud top m,1.32453,0.3665,2.566,yes
+a300 1s splash cloud reach m,9.98879,6.559,13.62,yes
+a300 1s mist alive,127.4,82.62,171.6,yes
+a300 1s mist top m,0.977509,-0.0203,1.98,yes
+a300 1s mist reach m,14.4878,9.464,19.66,yes
+a300 1s foam alive,857.4,560.2,1164,yes
+a300 1s upwell alive,0.6,-29.33,30.67,yes
+a300 sim rms m,0.0320688,0.02073,0.04305,yes
+a300 sim peak m,0.703727,,,
+a300 foam trail m,8,5.2,10.8,yes
+a300 skirt made,677,444.8,923.8,yes
+a300 sheet made,4873,3161,6565,yes
+a300 spray made,9078,5903,1.226E+04,yes
+a300 slam spray made,41,18,78,yes
+a300 splash cloud made,922,603.7,1254,yes
+a300 mist made,1320,851.5,1769,yes
+a300 foam made,5325,3466,7200,yes
+a300 upwell made,324,210,436.1,yes
+a300 motion touch s,0.02,,,
+a300 motion run m,103.922,,,
+a300 motion pitch min deg,-6.16545,,,
+a300 motion nose down max deg/s,28.5594,,,
+a300 motion bounces,0,,,
+a300 motion parts lost,0,,,
+a300 motion part speed max m/s,64.9728,,,
+a300 motion run lengths,3.21451,,,
+a300 motion decel held max g,8.30442,,,
+splash 0.5s skirt alive,3753,2334,4848,yes
+splash 0.5s skirt top m,4.37311,1.104,7.73,yes
+splash 0.5s skirt reach m,14.6927,9.523,19.78,yes
+splash 0.5s sheet alive,450,231,693,yes
+splash 0.5s sheet top m,2.72567,0.707,4.949,yes
+splash 0.5s sheet reach m,6.43351,3.224,9.671,yes
+splash 0.5s spray alive,2480,1548,3214,yes
+splash 0.5s spray top m,13.5261,3.403,23.82,yes
+splash 0.5s spray reach m,27.8435,17.97,37.33,yes
+splash 0.5s splash cloud alive,3364,2075,4311,yes
+splash 0.5s splash cloud top m,3.58549,0.9123,6.386,yes
+splash 0.5s splash cloud reach m,8.98948,5.74,11.92,yes
+splash 0.5s splash foam alive,569,347.6,721.8,yes
+splash 0.5s mist alive,454,286,594,yes
+splash 0.5s mist top m,1.08749,0.087,2.087,yes
+splash 0.5s mist reach m,9.74458,6.361,13.21,yes
+splash 1s skirt alive,2550,1593,3309,yes
+splash 1s skirt top m,4.57253,1.161,8.129,yes
+splash 1s skirt reach m,20.9675,13.59,28.23,yes
+splash 1s sheet alive,317,160,480,yes
+splash 1s sheet top m,4.26565,1.062,7.436,yes
+splash 1s sheet reach m,8.08788,4.159,12.48,yes
+splash 1s spray alive,2436,1526,3168,yes
+splash 1s spray top m,25.4648,6.425,44.98,yes
+splash 1s spray reach m,56.5419,36.42,75.64,yes
+splash 1s splash cloud alive,3364,2075,4311,yes
+splash 1s splash cloud top m,4.39053,1.115,7.807,yes
+splash 1s splash cloud reach m,11.9202,7.625,15.84,yes
+splash 1s splash foam alive,764,470.4,977,yes
+splash 1s mist alive,469,296.2,615.2,yes
+splash 1s mist top m,1.25831,0.261,2.261,yes
+splash 1s mist reach m,13.8456,9.003,18.7,yes
+splash 3s skirt alive,0,-30,30,yes
+splash 3s sheet alive,0,-29.67,30.33,yes
+splash 3s spray alive,35,3.33,63.33,yes
+splash 3s splash cloud alive,403,247.8,514.8,yes
+splash 3s splash cloud top m,-0.158537,-2,2,yes
+splash 3s splash cloud reach m,16.4398,10.52,21.84,yes
+splash 3s splash foam alive,868,541.3,1124,yes
+splash 3s mist alive,16,-8.33,51.67,yes
+splash 3s sim rms m,0.0134982,0.00849,0.01849,yes
+splash 3s sim peak m,0.122308,,,
+splash skirt made,3753,2334,4848,yes
+splash sheet made,668,339.4,1018,yes
+splash spray made,2730,1706,3544,yes
+splash splash cloud made,3364,2075,4311,yes
+splash mist made,469,296.4,615.6,yes
+splash splash foam made,901,557.7,1158,yes
+concorde 0.5s skirt alive,150,98.54,204.7,yes
+concorde 0.5s skirt top m,0.628528,-0.3266,1.673,yes
+concorde 0.5s skirt reach m,28.1605,18.26,37.92,yes
+concorde 0.5s sheet alive,292,191.2,397,yes
+concorde 0.5s sheet top m,3.61353,0.926,6.482,yes
+concorde 0.5s sheet reach m,31.2643,20.47,42.51,yes
+concorde 0.5s spray alive,622.2,405,841.2,yes
+concorde 0.5s spray top m,2.81402,0.688,4.816,yes
+concorde 0.5s spray reach m,32.0891,20.73,43.05,yes
+concorde 0.5s slam spray alive,20.4,-10.2,49.8,yes
+concorde 0.5s splash cloud alive,192.6,124.7,258.9,yes
+concorde 0.5s splash cloud top m,0.950801,0.011,2.011,yes
+concorde 0.5s splash cloud reach m,29.9184,19.38,40.26,yes
+concorde 0.5s mist alive,121.2,80.28,166.7,yes
+concorde 0.5s mist top m,0.876107,-0.1247,1.875,yes
+concorde 0.5s mist reach m,32.2775,21.01,43.63,yes
+concorde 0.5s foam alive,442.2,286.6,595.2,yes
+concorde 0.5s upwell alive,0,-30,30,yes
+concorde 1s skirt alive,276.6,178.8,371.4,yes
+concorde 1s skirt top m,0.361993,-0.5861,1.414,yes
+concorde 1s skirt reach m,44.2484,28.7,59.6,yes
+concorde 1s sheet alive,934.6,608.6,1264,yes
+concorde 1s sheet top m,6.6471,1.676,11.73,yes
+concorde 1s sheet reach m,48.7366,31.88,66.2,yes
+concorde 1s spray alive,1763.8,1153,2395,yes
+concorde 1s spray top m,4.71064,1.128,7.896,yes
+concorde 1s spray reach m,49.6549,32.25,66.99,yes
+concorde 1s slam spray alive,84.2,53.13,113.1,yes
+concorde 1s splash cloud alive,393.2,254.7,529.1,yes
+concorde 1s splash cloud top m,1.10453,0.195,2.195,yes
+concorde 1s splash cloud reach m,48.1027,31.22,64.84,yes
+concorde 1s mist alive,382.8,249.7,518.7,yes
+concorde 1s mist top m,0.931968,-0.0654,1.935,yes
+concorde 1s mist reach m,49.6547,32.97,68.47,yes
+concorde 1s foam alive,1052,683.2,1419,yes
+concorde 1s upwell alive,5,-24.8,35.2,yes
+concorde sim rms m,0.0650637,0.04288,0.08906,yes
+concorde sim peak m,1.42477,,,
+concorde foam trail m,15,10.19,21.15,yes
+concorde skirt made,2234,1450,3011,yes
+concorde sheet made,16228,1.058E+04,2.196E+04,yes
+concorde spray made,36994,2.402E+04,4.99E+04,yes
+concorde slam spray made,1199,793,1647,yes
+concorde splash cloud made,3437,2243,4658,yes
+concorde mist made,3545,2302,4782,yes
+concorde foam made,5771,3770,7830,yes
+concorde upwell made,652,414.9,861.7,yes
+concorde motion touch s,0.44,,,
+concorde motion run m,129.251,,,
+concorde motion pitch min deg,-39.5283,,,
+concorde motion nose down max deg/s,43.0637,,,
+concorde motion bounces,0,,,
+concorde motion parts lost,0,,,
+concorde motion part speed max m/s,78.0138,,,
+concorde motion run lengths,2.0985,,,
+concorde motion decel held max g,10.5589,,,
