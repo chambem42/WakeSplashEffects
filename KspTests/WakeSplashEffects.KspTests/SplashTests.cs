@@ -21,44 +21,46 @@ namespace WakeSplashEffects.KspTests
         // the tests' mods besides the project's (WakeSplashEffects.KspTests.Run: FAR, ProceduralParts, this mod): CustomProceduralParts
         // (the Spine bodies) from its repository at a commit, built from source. To test a checkout, put its
         // GameData/CustomProceduralParts path here (or in KSPTEST_MODS)
-        private const string Mods =
+        internal const string Mods =
             "https://github.com/chambem42/CustomProceduralParts@516829fdbbf52b1725ed67ca4122d65d5eda0f32/GameData/CustomProceduralParts" +
             "?build=Source/CustomProceduralParts.csproj";
 
-        private const double OreUnitsPerM3 = 139.664;              // ProceduralParts' Ore tank
+        internal const double OreUnitsPerM3 = 139.664;              // ProceduralParts' Ore tank
 
         // Each body's particles, by kind, from its 4 t drop from 20 m (the first of the default drops; the later ones carry
-        // the last one's wallowing, a capsule's most), measured 2026-11-24 at 165 and at 50 frames a game second (maxFps=20,
-        // as a CI runner draws) and averaged: the two within ~20% of each other for every kind of 50 or more. Kinds left
-        // out had 0.
+        // the last one's wallowing, a capsule's most), measured 2026-12-28 with FAR 0.17.0.13, the frames held at 50 a game
+        // second (gameFps) and the spray seeded, drawn as fast as it ran and at 20 a real second (maxFps=20, as a CI runner
+        // draws), averaged: the ball and the wedge the same both ways, the cylinders and the capsule within ~10% (FAR's
+        // wallowing). Kinds left out had 0. (With FAR 0.17.0.4 the cylinders laid hull foam, 86 - 109, only on the drops
+        // they floated after, so drifting sideways; with 0.17.0.13 they lay none)
         private const double CheckMass = 4, CheckHeight = 20;
 
         private static readonly Dictionary<string, Dictionary<string, long>> Baseline = new Dictionary<string, Dictionary<string, long>>
         {
             ["Cylinder"] = new Dictionary<string, long>
             {
-                ["skirt"] = 1406, ["sheet"] = 341, ["spray"] = 1420, ["splash cloud"] = 2224, ["haze"] = 2, ["mist"] = 206,
-                ["splash mist"] = 480, ["foam"] = 86, ["splash foam"] = 364, ["upwell"] = 328,
+                ["skirt"] = 1406, ["sheet"] = 541, ["spray"] = 1882, ["slam spray"] = 18, ["splash cloud"] = 2224, ["haze"] = 2,
+                ["mist"] = 249, ["splash mist"] = 471, ["splash foam"] = 366, ["upwell"] = 325,
             },
             ["SideCylinder"] = new Dictionary<string, long>
             {
-                ["skirt"] = 1551, ["sheet"] = 274, ["spray"] = 1152, ["splash cloud"] = 2205, ["haze"] = 4, ["mist"] = 215,
-                ["splash mist"] = 461, ["foam"] = 109, ["splash foam"] = 415, ["upwell"] = 319,
+                ["skirt"] = 1422, ["sheet"] = 368, ["spray"] = 1416, ["splash cloud"] = 2113, ["haze"] = 3, ["mist"] = 231,
+                ["splash mist"] = 446, ["splash foam"] = 377, ["upwell"] = 318,
             },
             ["Sphere"] = new Dictionary<string, long>
             {
-                ["skirt"] = 856, ["sheet"] = 461, ["spray"] = 1360, ["slam spray"] = 5, ["splash cloud"] = 699, ["haze"] = 2,
-                ["mist"] = 150, ["splash mist"] = 153, ["splash foam"] = 252, ["upwell"] = 322,
+                ["skirt"] = 856, ["sheet"] = 610, ["spray"] = 1552, ["slam spray"] = 8, ["splash cloud"] = 666, ["haze"] = 1,
+                ["mist"] = 158, ["splash mist"] = 158, ["splash foam"] = 270, ["upwell"] = 328,
             },
             // (an edge-down wedge throws no skirt and no splash cloud: its waterline spreads slower than it goes in)
             ["Wedge"] = new Dictionary<string, long>
             {
-                ["sheet"] = 976, ["spray"] = 2541, ["mist"] = 22,
+                ["sheet"] = 1617, ["spray"] = 3071, ["mist"] = 24,
             },
             ["Capsule"] = new Dictionary<string, long>
             {
-                ["skirt"] = 2716, ["sheet"] = 508, ["spray"] = 1761, ["slam spray"] = 2, ["splash cloud"] = 2358, ["haze"] = 10,
-                ["mist"] = 372, ["splash mist"] = 470, ["foam"] = 76, ["splash foam"] = 703, ["upwell"] = 332,
+                ["skirt"] = 2680, ["sheet"] = 626, ["spray"] = 2061, ["slam spray"] = 2, ["splash cloud"] = 2303, ["haze"] = 5,
+                ["mist"] = 373, ["splash mist"] = 479, ["foam"] = 84, ["splash foam"] = 690, ["upwell"] = 318,
             },
         };
 
@@ -157,8 +159,8 @@ namespace WakeSplashEffects.KspTests
         /// impacts.txt: the frame each reaches the water, its mass, height and speed, to line the drops up side by side),
         /// the camera camDistance m (default 20) off, camPitch deg (default 3) down, aimed camAim m (default 4) above the
         /// water where it falls. Recorded (with WakeSplashEffects' particles by kind, splash.csv's n_ columns, and the frames a
-        /// game second, fps; maxFps=N holds the frame rate to N), not asserted, but for the particles of its 4 t drop from
-        /// 20 m (CheckCounts).
+        /// game second, fps: held at gameFps (default 50); maxFps=N holds the real frame rate to N), not asserted, but for
+        /// the particles of its 4 t drop from 20 m (CheckCounts).
         /// </summary>
         [UITest(Kind = "Measure", Explicit = true, Mods = Mods, StartsAt = StartState.Flight, Craft = "Splash Cylinder", CraftDir = "VAB",
                 LaunchSite = "LaunchPad", TimeoutSec = 2400)]
@@ -247,6 +249,16 @@ namespace WakeSplashEffects.KspTests
                 GameSettings.PHYSICS_FRAME_DT_LIMIT = (float)frameDt;
                 Time.maximumDeltaTime = (float)frameDt;
                 ctx.Record("frameDt", $"{frameDt:F3} s (was {frameDtWas:F3})");
+            }
+            // (gameFps=N: the frames held at N a game second, default 50 (0: as fast as it runs), as the particles' emission
+            // depends on it: free, the wedge's sheet was 796 - 1617 on CI runners at 25 - 28 against 2011 here at 119;
+            // record=true holds them at its own fps)
+            int captureWas = Time.captureFramerate;
+            int gameFps = (int)ctx.ParamDouble("gameFps", 50);
+            if (gameFps > 0)
+            {
+                Time.captureFramerate = gameFps;
+                ctx.Record("gameFps", $"{gameFps} frames a game second");
             }
             GameObject recorderGo = null, anchorGo = null;
             // (param farSet=Name=value|Name=value: FAR's PartHydrodynamics static coefficients for this run, put back after)
@@ -404,7 +416,8 @@ namespace WakeSplashEffects.KspTests
                         File.WriteAllText(dropsPath, drops.ToString());
                     }
 
-                    // let fall
+                    // let fall (the mod's random draws seeded: the same splash each run)
+                    LookTests.SeedSpray(1);
                     if (drift != 0)
                         foreach (Part p in v.parts)
                             if (p.Rigidbody != null)
@@ -504,9 +517,9 @@ namespace WakeSplashEffects.KspTests
                 if (recorderGo != null)
                 {
                     UnityEngine.Object.Destroy(recorderGo);
-                    Time.captureFramerate = 0;
                     GameEvents.onShowUI.Fire();
                 }
+                Time.captureFramerate = captureWas;
                 if (anchorGo != null)
                 {
                     if (FlightGlobals.ActiveVessel != null)
@@ -544,14 +557,14 @@ namespace WakeSplashEffects.KspTests
             // an emergency blow (subBlow, default): neutral at subDepth (default 40) running level at subSpeed (default 8 m/s),
             // its main ballast tanks fore and aft (subTankArm m either side of its buoyancy, default 26), together subReserve of
             // its displacement (default 0.12: a boat's reserve buoyancy), blown from the moment it is let go: the forward ones
-            // over subForeTime s (default 6), the after ones from subAftStart s (default 3) over subAftTime s (default 10):
-            // bow up first, then up, then afloat on its reserve. Else (subBlow=false) subMass of the water at subDepth (20),
-            // pitched subPitch deg up (25)
+            // over subForeTime s (default 6), the after ones from subAftStart s (default 20, after the bow is out: blown
+            // sooner they lift it level, no breach) over subAftTime s (default 10): bow up and out, back down, then afloat.
+            // Else (subBlow=false) subMass of the water at subDepth (20), pitched subPitch deg up (25)
             bool blow = ctx.Param("subBlow") != "false";
             double share = ctx.ParamDouble("subMass", 0.88), depth = ctx.ParamDouble("subDepth", blow ? 40 : 20), pitch = ctx.ParamDouble("subPitch", blow ? 0 : 25);
             double speed = ctx.ParamDouble("subSpeed", 8), watch = ctx.ParamDouble("watchSec", 30), recordDelay = ctx.ParamDouble("recordDelay", 0);
             double reserve = ctx.ParamDouble("subReserve", 0.12), arm = ctx.ParamDouble("subTankArm", 26);
-            double foreTime = ctx.ParamDouble("subForeTime", 6), aftStart = ctx.ParamDouble("subAftStart", 3), aftTime = ctx.ParamDouble("subAftTime", 10);
+            double foreTime = ctx.ParamDouble("subForeTime", 6), aftStart = ctx.ParamDouble("subAftStart", 20), aftTime = ctx.ParamDouble("subAftTime", 10);
             bool crashWas = CheatOptions.NoCrashDamage, jointsWas = CheatOptions.UnbreakableJoints;
             CheatOptions.NoCrashDamage = true;
             CheatOptions.UnbreakableJoints = true;
@@ -602,7 +615,7 @@ namespace WakeSplashEffects.KspTests
                 Vector3 up0 = (body.GetWorldSurfacePosition(lat, lon, 0) - body.position).normalized;
                 Vector3 fwd = Vector3.ProjectOnPlane(cam.mainCamera.transform.forward, up0).normalized;
                 Vector3 heading = Vector3.Cross(up0, fwd).normalized;    // (to the camera's right)
-                double ahead = blow ? ctx.ParamDouble("subBreachAhead", 70) : depth / Math.Tan(pitch * Math.PI / 180);   // (from its start to where it breaks the surface)
+                double ahead = blow ? ctx.ParamDouble("subBreachAhead", 135) : depth / Math.Tan(pitch * Math.PI / 180);   // (from its start to where it breaks the surface)
                 ctx.Record("start", $"its middle {depth:F1} m deep, {ahead:F1} m short of the point it is aimed to break the surface, " +
                                     $"pitched {pitch:F1} deg up, {speed:F1} m/s along its axis");
 
@@ -945,8 +958,8 @@ namespace WakeSplashEffects.KspTests
             }
         }
 
-        private const double SubHalfLength = 85.75 / 2;   // (crafts/generator/splash_crafts.py)
-        private const double ApolloPodLow = 1.377;         // (crafts/Splash Apollo Pod.craft: the pod's bottom node and the shield's height, x1.564)
+        internal const double SubHalfLength = 85.75 / 2;   // (crafts/generator/splash_crafts.py)
+        internal const double ApolloPodLow = 1.377;        // (crafts/Splash Apollo Pod.craft: the pod's bottom node and the shield's height, x1.564)
 
         private static string F(double x) => x.ToString("G5", CultureInfo.InvariantCulture);
     }

@@ -90,7 +90,7 @@ namespace WakeSplashEffects.KspTests
         // from those state vectors (KspTest.Far's FarFlightProbe.Place at no speed, which needs FAR's API to build)
         private static double coastSec = 2.2;
 
-        private static IEnumerator Place(double lat, double lon, double alt, double headingDeg)
+        internal static IEnumerator Place(double lat, double lon, double alt, double headingDeg)
         {
             Vessel v = FlightGlobals.ActiveVessel;
             CelestialBody body = v.mainBody;
@@ -129,6 +129,16 @@ namespace WakeSplashEffects.KspTests
             void At(Vector3 w) => low = Math.Min(low, FlightGlobals.getAltitudeAtPos((Vector3d)w, body));
             Vector3 down = -(Vector3)v.upAxis;
             foreach (Part p in v.parts)
+            {
+                // (a wheel's part, its meshes too: its wheel hangs below its colliders, and a ditching airliner held "0.3 m over
+                // the water" had its wheels in it, its main gear's bottoms failing in the first step at 2 - 13 MPa)
+                if (p.Modules.Contains("ModuleWheelBase"))
+                    foreach (Renderer r in p.GetComponentsInChildren<Renderer>())
+                    {
+                        Bounds rb = r.bounds;
+                        for (int i = 0; i < 8; i++)
+                            At(rb.center + Vector3.Scale(rb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1)));
+                    }
                 foreach (Collider c in p.GetComponentsInChildren<Collider>())
                 {
                     if (!c.enabled || c.isTrigger)
@@ -169,6 +179,7 @@ namespace WakeSplashEffects.KspTests
                         }
                     }
                 }
+            }
             return low;
         }
 
@@ -186,7 +197,7 @@ namespace WakeSplashEffects.KspTests
                 }
         }
 
-        private static void Still(Vessel v)
+        internal static void Still(Vessel v)
         {
             foreach (Part p in v.parts)
                 if (p.Rigidbody != null)
@@ -482,6 +493,32 @@ namespace WakeSplashEffects.KspTests
                 if (Body == null)
                     return;
                 transform.position = Body.GetWorldSurfacePosition(Lat, Lon, Alt);
+            }
+        }
+
+        /// <summary>The vessel held at Speed along Heading each physics step, its upward motion its own; its spin about the vertical
+        /// stopped, free to pitch and roll.</summary>
+        internal class Driver : MonoBehaviour
+        {
+            public Vessel Vessel;
+            public float Speed;
+            public Vector3 Heading;
+
+            private void FixedUpdate()
+            {
+                if (Vessel == null || Vessel.packed)
+                    return;
+                Vector3 up = Vessel.upAxis, h = Heading;
+                Vector3 frame = (Vector3)Krakensbane.GetFrameVelocity();
+                foreach (Part p in Vessel.parts)
+                    if (p.Rigidbody != null)
+                    {
+                        Vector3 vel = p.Rigidbody.velocity + frame;
+                        float vz = Vector3.Dot(vel, up);
+                        p.Rigidbody.velocity = h * Speed + up * vz - frame;
+                        Vector3 w = p.Rigidbody.angularVelocity;
+                        p.Rigidbody.angularVelocity = w - up * Vector3.Dot(w, up);
+                    }
             }
         }
     }

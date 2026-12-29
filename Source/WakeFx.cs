@@ -223,7 +223,7 @@ namespace WakeSplashEffects
         private class Wetting
         {
             public float vol, rate;
-            public bool seen;
+            public bool seen, entrySeen;
             // its entry (a slam): dry for a while, then in; its speed into the water and its waterline's size over the
             // first moments, where it went in and how high it was then
             public float dry, enterT = -1, U, LB, sealAt = float.MaxValue;
@@ -382,7 +382,7 @@ namespace WakeSplashEffects
         }
         private const float SplashRotSign = -1;
 
-        // the skirt's foam, laid when its sheet comes down there (Time.time), world position
+        // the skirt's foam, laid when its sheet comes down there (Clock), world position
         private struct LateFoam
         {
             public float at, size, life, alpha, light, aspect, rot;
@@ -395,17 +395,17 @@ namespace WakeSplashEffects
             for (int i = lateFoam.Count - 1; i >= 0; i--)
             {
                 LateFoam lf = lateFoam[i];
-                if (Time.time < lf.at)
+                if (Clock < lf.at)
                     continue;
                 // (inside a clear zone, as far as the patch would reach: it waits, laid as the zone closes)
                 // (the zone its whole size from the hit: the first patches, laid while it opened, lay grey in the dark ring)
                 if (holes.Count > 0 && HoleFactor(lf.pos, 1.3f, 1.9f, 0.35f * lf.size, true) < 0.98f)
                 {
-                    lf.at = Time.time + Random.Range(0.1f, 0.3f);
+                    lf.at = Clock + Random.Range(0.1f, 0.3f);
                     lateFoam[i] = lf;
                     continue;
                 }
-                if (Time.time - lf.at < 0.5f)
+                if (Clock - lf.at < 0.5f)
                 {
                     if (splashFoam != null)
                         splashFoam.transform.rotation = Quaternion.LookRotation(lf.up, SplashRef(lf.up));
@@ -475,12 +475,12 @@ namespace WakeSplashEffects
 
         private void Upwelling(float dt, WakeSettings cfg)
         {
-            upwells.RemoveAll(u => u.v == null || Time.time - u.t0 > 5.5f);
+            upwells.RemoveAll(u => u.v == null || Clock - u.t0 > 5.5f);
             if (upwell == null || upwells.Count == 0 || !cfg.enabled)
                 return;
             foreach (Upwell u in upwells)
             {
-                float age = Time.time - u.t0;
+                float age = Clock - u.t0;
                 if (age < 0.7f || age > 4.5f)
                     continue;
                 Vector3 c = u.v.CoM, up = ((Vector3)((Vector3d)c - u.v.mainBody.position)).normalized;
@@ -517,7 +517,7 @@ namespace WakeSplashEffects
             for (int i = 0; i < holes.Count; i++)
             {
                 Hole h = holes[i];
-                float age = Time.time - h.t0;
+                float age = Clock - h.t0;
                 // (closing from 1.3 s to 2.1 s: Apollo's dark ring open by 0.3 s, widest at ~1 s, misted over by 1.5 s)
                 float r = h.r * (full ? 1 : Mathf.Clamp01(age / 0.45f)) * (1 - Mathf.Clamp01((age - 1.3f) / 0.8f));   // (full: its whole size from the hit)
                 if (h.v == null || r < 0.01f)
@@ -583,7 +583,7 @@ namespace WakeSplashEffects
 
         private void Skirt(WakeSettings cfg)
         {
-            holes.RemoveAll(h => h.v == null || Time.time - h.t0 > 3.2f);
+            holes.RemoveAll(h => h.v == null || Clock - h.t0 > 3.2f);
             if (holes.Count == 0)
                 return;
             // (the drop clouds and the mist flying with the sheet kept out of the zone too, as far as each reaches)
@@ -608,12 +608,80 @@ namespace WakeSplashEffects
             skirt.SetParticles(skirtBuf, n);
         }
         private float nextPurge, nextLog;
+
+        /// <summary>When the active vessel last gave the wave sim its footprint (Now; long ago: never): the sim's square
+        /// is kept on it a while after (WaveSim.Focus).</summary>
+        public static float ActiveInSimAt { get; private set; } = float.NegativeInfinity;
+
         private int emittedFoam, emittedSpray, emittedMist;
 
         private void Awake()
         {
             Instance = this;
+            rng = SeededState(System.Environment.TickCount);
+            // (a scene's own: a revert or a new flight starts with nothing in the water)
+            ActiveInSimAt = float.NegativeInfinity;
             StartCoroutine(StepSampler());
+        }
+
+        // the effects' own random sequence, swapped in for each frame's work (LateUpdate): KSP's and other mods' draws on
+        // Unity's shared one, at whatever moments, would shift it (the look tests' spray over a replayed ditching went
+        // from one pass to the next by a third, once by double), and it shifts no one else's. Seed: a test's
+        private Random.State rng;
+
+        // the effects' own clock (s), each frame's time added (LateUpdate), what their timings (an entry's first 0.1 s, a
+        // sound's quiet 0.6 s) are taken against; Restart sets it to 0. Time.time is a float, and at a later start a step's
+        // multiple (enterT + 0.1 - enterT) rounded the other way: the look tests' third pass threw a splash twice the others'
+        private double clock;
+        private float Clock => (float)clock;
+
+        /// <summary>The effects' clock (s): WakeSounds' timings are taken against it.</summary>
+        internal static float Now => Instance != null ? Instance.Clock : Time.time;
+
+        private static Random.State SeededState(int seed)
+        {
+            Random.State outer = Random.state;
+            Random.InitState(seed);
+            Random.State s = Random.state;
+            Random.state = outer;
+            return s;
+        }
+
+        /// <summary>Restarts the effects' random sequence at seed (a test's repeatable spray).</summary>
+        public static void Seed(int seed)
+        {
+            if (Instance != null)
+                Instance.rng = SeededState(seed);
+        }
+
+        /// <summary>
+        /// For a test, the effects started afresh: every particle gone, every part's wetting forgotten (a part seen out of the water
+        /// counts as long dry), the splashes, rings, foam to come and clear zones dropped, the wave sim flat; the parts'
+        /// outlines (boxes) kept. A look test lets its craft go from a hold on live physics whose length and flex differed
+        /// from pass to pass: what the effects carried from it (entry times, leftover mist) threw one pass's splash twice the others'.
+        /// </summary>
+        public static void Restart()
+        {
+            WakeFx fx = Instance;
+            if (fx != null)
+            {
+                foreach (ParticleSystem ps in new[] { fx.foam, fx.spray, fx.sheet, fx.mist, fx.skirt, fx.splashFoam, fx.upwell, fx.haze, fx.slamSpray, fx.splashMist, fx.splashCloud })
+                    if (ps != null)
+                        ps.Clear();
+                fx.impacts.Clear();
+                fx.rings.Clear();
+                fx.lateFoam.Clear();
+                fx.crafts.Clear();
+                fx.wetting.Clear();
+                fx.holes.Clear();
+                fx.upwells.Clear();
+                fx.splashes.Clear();
+                fx.clock = 0;
+                fx.nextPurge = fx.nextLog = fx.nextFxSearch = 0;
+                ActiveInSimAt = float.NegativeInfinity;
+            }
+            WaveSim.Instance?.Restart();
+            WakeSounds.Instance?.Restart();
         }
 
         // each tracked part's waterline after every physics step: the hull moves only on physics steps, and a slow machine
@@ -1054,9 +1122,9 @@ namespace WakeSplashEffects
 
         private void StockSplash(WakeSettings cfg)
         {
-            if (fxMonger == null && Time.time > nextFxSearch)
+            if (fxMonger == null && Clock > nextFxSearch)
             {
-                nextFxSearch = Time.time + 5;
+                nextFxSearch = Clock + 5;
                 fxMonger = FindObjectOfType<FXMonger>();
             }
             FXMonger fx = fxMonger;
@@ -1110,6 +1178,22 @@ namespace WakeSplashEffects
 
         private void LateUpdate()
         {
+            clock += Time.deltaTime;
+            Random.State outer = Random.state;
+            Random.state = rng;
+            try
+            {
+                Frame();
+            }
+            finally
+            {
+                rng = Random.state;
+                Random.state = outer;
+            }
+        }
+
+        private void Frame()
+        {
             float dt = Time.deltaTime;
             if (dt <= 0 || FlightGlobals.VesselsLoaded == null)
                 return;
@@ -1124,9 +1208,9 @@ namespace WakeSplashEffects
             Shader.SetGlobalFloat("_WW_SoftFade", 1f);
             if (Planetarium.fetch != null && Planetarium.fetch.Sun != null)
                 Shader.SetGlobalVector("_WW_SunDir", ((Vector3)(Planetarium.fetch.Sun.position - (Vector3d)cam.transform.position)).normalized);
-            if (Time.time > nextPurge)
+            if (Clock > nextPurge)
             {
-                nextPurge = Time.time + 5;
+                nextPurge = Clock + 5;
                 var dead = new List<Part>();
                 foreach (Part p in boxes.Keys)
                     if (p == null)
@@ -1147,9 +1231,9 @@ namespace WakeSplashEffects
             StillHeaveRate = 0;
             walls.Clear();
             WakeSettings cfg = Cfg;
-            bool log = cfg.debugLog && Time.time > nextLog;
+            bool log = cfg.debugLog && Clock > nextLog;
             if (log)
-                nextLog = Time.time + 1;
+                nextLog = Clock + 1;
             if (cfg.enabled)
                 foreach (Vessel v in FlightGlobals.VesselsLoaded)
                 {
@@ -1399,7 +1483,7 @@ namespace WakeSplashEffects
                 // water going in, or in its skirt's window)
                 {
                     float down = Mathf.Max(0, -Vector3.Dot(p.rb.velocity + (Vector3)Krakensbane.GetFrameVelocity(), up));
-                    wt.track = low < 0.5f + 0.15f * down && (wt.dry > 0.3f || wt.enterT >= 0 && Time.time - wt.enterT < SkirtWindow);
+                    wt.track = low < 0.5f + 0.15f * down && (wt.dry > 0.3f || wt.enterT >= 0 && Clock - wt.enterT < SkirtWindow);
                     wt.stepF = f;
                     wt.stepS = s;
                     wt.steps.Clear();
@@ -1425,7 +1509,7 @@ namespace WakeSplashEffects
                     // bow falls back at ~7 m/s while its stern barely moves, its mean over the whole waterline ~3, under the
                     // bar above, which threw next to nothing). A ship riding waves moves slowly itself (the water moves),
                     // so it stays under hullSlamSpeed. The splash then along the stretch going in fastest
-                    bool airEntry = wt.enterT >= 0 && Time.time - wt.enterT < 2f && wt.U > 3f;
+                    bool airEntry = wt.enterT >= 0 && Clock - wt.enterT < 2f && wt.U > 3f;
                     float hullV = 0, hf0 = float.MaxValue, hf1 = float.MinValue, hx = 0;
                     // (and as it rises fast out of the water, a breach: the water it lifts pouring off it, EmitHullShed)
                     float sg = wt.rate > 0 ? -1 : 1;
@@ -1464,12 +1548,16 @@ namespace WakeSplashEffects
                     }
                     // (a part in its first 0.25 s in from the air is not hidden by one over it: a heat shield's sheet leaves round
                     // its rim though the pod above it is wet by then (each drop of it is still checked where it starts))
-                    bool skirting = wt.enterT >= 0 && Time.time - wt.enterT < SkirtWindow && !(wt.rate < 0);
+                    bool skirting = wt.enterT >= 0 && Clock - wt.enterT < SkirtWindow && !(wt.rate < 0);
                     // (... and splashes however little of its volume has gone in yet: a thin plate hitting level wets its whole
                     // face in one frame, when its submerged volume's (smoothed) rate is still under the bar, and threw no sheet)
                     bool slamIn = skirting && airEntry && wt.skirtArea > 0;
                     if (slamIn)
                         speed = Mathf.Max(speed, wt.un);   // (still under a deep hull's bar if it goes in slower than that)
+                    if (SplashDebug && (speed > 0.5f * slam || hullV > 0.5f * cfg.hullSlamSpeed))
+                        Debug.Log($"[WakeSplashEffects] dbg part {p.partInfo?.name} #{p.vessel?.parts.IndexOf(p)} frame {Time.frameCount} speed {speed:F3} slam {slam:F3} hullV {hullV:F3} hullSlam {hullSlam} " +
+                                  $"atLine {atLine} cut {cut != null} rate {wt.rate:F4} up {Vector3.Dot(pv, up):F3} skirting {skirting} hidden {!skirting && Hidden(fcs, scs, cut)} " +
+                                  $"enter {(wt.enterT >= 0 ? Clock - wt.enterT : -1):F3} airEntry {airEntry} U {wt.U:F3} area {area:F3} L {L:F3} B {B:F3} tf {(p.transform.position - p.rb.position).magnitude:F4} interp {p.rb.interpolation}");
                     if ((speed > slam || hullSlam) && (atLine || cut != null) && !(wt.rate < 0 && Vector3.Dot(pv, up) < 0.3f) && (skirting || !Hidden(fcs, scs, cut)))
                     {
                         splashes.Add(new Splash
@@ -1480,9 +1568,9 @@ namespace WakeSplashEffects
                             speed = hullSlam ? Mathf.Max(hullV, speed - (slam - cfg.splashMinSpeed)) : speed - (slam - cfg.splashMinSpeed),
                             hull = hullSlam, hullV = hullV, growL = wt.growL, growB = wt.growB,
                             hullTan = Mathf.Tan(Mathf.Asin(Mathf.Clamp01(Mathf.Abs(Vector3.Dot(p.transform.up, up))))), hullFwd = -aft,
-                            domed = wt.enterT >= 0 && Time.time - wt.enterT > wt.sealAt,
-                            entry = wt.enterT >= 0 && Time.time - wt.enterT < 2f && wt.U > 3f && !(wt.rate < 0),
-                            eU = Mathf.Min(wt.U, cfg.splashMaxSpeed), eD = Mathf.Max(0.2f, Mathf.Sqrt(wt.LB)), since = Time.time - wt.enterT,
+                            domed = wt.enterT >= 0 && Clock - wt.enterT > wt.sealAt,
+                            entry = wt.enterT >= 0 && Clock - wt.enterT < 2f && wt.U > 3f && !(wt.rate < 0),
+                            eU = Mathf.Min(wt.U, cfg.splashMaxSpeed), eD = Mathf.Max(0.2f, Mathf.Sqrt(wt.LB)), since = Clock - wt.enterT,
                             keep = wt.U > 0.1f ? Mathf.Clamp01(wt.un / wt.U) : 1,
                             skirtArea = wt.skirtArea, skirtSpread = wt.skirtSpread, skirtBlunt = wt.skirtBlunt, spreadMax = wt.spreadMax, tilt = wt.tilt, flat = wt.flat, sweep = wt.sweep,
                         });
@@ -1546,6 +1634,7 @@ namespace WakeSplashEffects
             // (a moving hull's deep parts make little surface wave: its waves, k = g / V^2, feel its depth d as
             // (1 - e^-kd) / k: a 4.4 m deep ship at 4 m/s as a 1.5 m one; WaveSim's push takes it so)
             float kWave = 9.81f / Mathf.Max(0.25f, (float)(v.horizontalSrfSpeed * v.horizontalSrfSpeed));
+            int blobs0 = SimBlobs.Count;
             if (cfg.waveSim && simW > 0.01f)
                 foreach (Cut c in cuts)
                 {
@@ -1633,6 +1722,8 @@ namespace WakeSplashEffects
                         });
                     }
                 }
+            if (SimBlobs.Count > blobs0 && v == FlightGlobals.ActiveVessel)
+                ActiveInSimAt = Clock;
             if (cuts.Count == 0)
                 return;
 
@@ -2253,8 +2344,8 @@ namespace WakeSplashEffects
                 // way that one's sheet went, if more one-sidedly than its own waterline would have it (its own sweep is of
                 // its side wall meeting water the first has already parted), and no faster than three times its speed in)
                 float later = 1;
-                int first = splashVessel != null ? holes.FindIndex(h => h.v == splashVessel && Time.time - h.t0 < 1 && h.r > 0.05f) : -1;
-                if (first >= 0 && Time.time - sp.since > holes[first].t0 + 0.02f)
+                int first = splashVessel != null ? holes.FindIndex(h => h.v == splashVessel && Clock - h.t0 < 1 && h.r > 0.05f) : -1;
+                if (first >= 0 && Clock - sp.since > holes[first].t0 + 0.02f)
                 {
                     Vector3 way = holes[first].shift / holes[first].r;
                     var theirs = new Vector2(Vector3.Dot(way, f), Vector3.Dot(way, s));
@@ -2270,7 +2361,7 @@ namespace WakeSplashEffects
                 // above its heat shield) meets water that one has thrown aside, and throws no second sheet)
                 // (already in: earlier, or in the same frame and the lower of the two)
                 int covered = 0;
-                float enterT = Time.time - sp.since;
+                float enterT = Clock - sp.since;
                 for (int k = 0; k < 8; k++)
                 {
                     float ka = k * Mathf.PI / 4, kx = sp.fc + 0.45f * sp.L * Mathf.Cos(ka), ky = sp.sc + 0.45f * sp.B * Mathf.Sin(ka);
@@ -2297,16 +2388,16 @@ namespace WakeSplashEffects
                 int ns = Mathf.Min(Count(sp.skirtBlunt * 150 * (1 + lean) * fresh * fresh * later * SkirtEnergy(sp.eU) * cfg.skirtAmount * cfg.intensity), 1800);
                 if (cfg.debugLog && sp.skirtArea > 0)
                     Debug.Log($"[WakeSplashEffects] skirt: {ns} blobs, U {sp.eU:F1} m/s, D {sp.eD:F2} m, spread {sp.skirtSpread:F1} m/s, sheet {vs:F1} m/s, sweep {sp.sweep} ({lean:F2}), over open water {fresh:F2}, blunt {blunt:F2}");
-                if (ns > 0 && splashVessel != null && !holes.Exists(h => h.v == splashVessel && Time.time - h.t0 < 3))
+                if (ns > 0 && splashVessel != null && !holes.Exists(h => h.v == splashVessel && Clock - h.t0 < 3))
                 {
-                    holes.Add(new Hole { v = splashVessel, r = 0.65f * sp.eD, t0 = Time.time, shift = (f * sp.sweep.x + s * sp.sweep.y) * 0.65f * sp.eD });
-                    upwells.Add(new Upwell { v = splashVessel, eD = sp.eD, t0 = Time.time });
+                    holes.Add(new Hole { v = splashVessel, r = 0.65f * sp.eD, t0 = Clock, shift = (f * sp.sweep.x + s * sp.sweep.y) * 0.65f * sp.eD });
+                    upwells.Add(new Upwell { v = splashVessel, eD = sp.eD, t0 = Clock });
                 }
                 // (its size grows over the entry's first moments, from a first frame's sliver of waterline: the zone and the
                 // upwelling sized by the largest so far, not left as small as it began)
                 else if (ns > 0 && splashVessel != null)
                 {
-                    int hi = holes.FindIndex(h => h.v == splashVessel && Time.time - h.t0 < 1);
+                    int hi = holes.FindIndex(h => h.v == splashVessel && Clock - h.t0 < 1);
                     if (hi >= 0)
                     {
                         Hole h = holes[hi];
@@ -2316,7 +2407,7 @@ namespace WakeSplashEffects
                             h.shift = shift;
                         holes[hi] = h;
                     }
-                    int ui = upwells.FindIndex(u => u.v == splashVessel && Time.time - u.t0 < 1 && u.eD < sp.eD);
+                    int ui = upwells.FindIndex(u => u.v == splashVessel && Clock - u.t0 < 1 && u.eD < sp.eD);
                     if (ui >= 0)
                     {
                         Upwell u = upwells[ui];
@@ -2456,7 +2547,7 @@ namespace WakeSplashEffects
                         float reach = Mathf.Lerp(inner, Mathf.Max(inner, Mathf.Min(Mathf.Log(1 + 0.08f * vh * 1.2f) / 0.08f, 2.6f * sp.eD)), Mathf.Sqrt(Random.value));
                         lateFoam.Add(new LateFoam
                         {
-                            at = Time.time + (Mathf.Exp(0.08f * reach) - 1) / (0.08f * vh),
+                            at = Clock + (Mathf.Exp(0.08f * reach) - 1) / (0.08f * vh),
                             pos = pos + outward * reach - up * (sp.wl + 0.05f - cfg.foamLift), vel = outward * Mathf.Lerp(0.8f, 0.2f, Mathf.InverseLerp(0.9f * sp.eD, 2.6f * sp.eD, reach)) * Random.Range(0.8f, 1.2f),
                             size = Random.Range(2.6f, 4.4f) * big * Mathf.Lerp(0.45f, 1f, Mathf.InverseLerp(1.1f * sp.eD, 2.1f * sp.eD, reach)), life = cfg.foamLife * Mathf.Lerp(0.25f, 1.1f, Mathf.Pow(Random.value, 0.8f)), alpha = Mathf.Min(1, cfg.foamAlpha * Random.Range(0.45f, 0.95f) * Mathf.Lerp(1f, 0.6f, Mathf.InverseLerp(0.9f * sp.eD, 2.6f * sp.eD, reach))), light = light,
                             // (streaks out from the middle, the sheet's rays where it came down)
@@ -2648,7 +2739,7 @@ namespace WakeSplashEffects
                     float reach = Mathf.Min(Mathf.Log(1 + 0.08f * vh * Mathf.Max(flight, 0.3f) * 1.2f) / 0.08f, 3f * sp.B);
                     lateFoam.Add(new LateFoam
                     {
-                        at = Time.time + Mathf.Max(flight, 0.2f) * 0.7f,
+                        at = Clock + Mathf.Max(flight, 0.2f) * 0.7f,
                         pos = pos + outward * reach - up * (sp.wl + 0.05f - cfg.foamLift), vel = outward * Random.Range(0.3f, 0.9f),
                         size = Random.Range(3f, 5.5f) * big, life = cfg.foamLife * Mathf.Lerp(0.4f, 1.2f, Random.value),
                         alpha = Mathf.Min(1, cfg.foamAlpha * Random.Range(0.6f, 1f)), light = light,
@@ -2853,6 +2944,11 @@ namespace WakeSplashEffects
         private void Entry(Wetting wt, Part p, CelestialBody body, Vector3 origin, Vector3 f, Vector3 s, Vector3 up, float frac, List<Vector2> line,
                            float dt, WakeSettings cfg)
         {
+            // first seen dry, it counts as long dry: after a Restart a craft let go 0.3 m up touched 0.2 s on, and its
+            // first entry went unseen
+            if (!wt.entrySeen && frac < 0.02f)
+                wt.dry = 1;
+            wt.entrySeen = true;
             bool wasDry = wt.dry > 0.3f;
             wt.dry = frac < 0.02f ? wt.dry + dt : 0;
             if (frac < 0.02f)
@@ -2862,7 +2958,7 @@ namespace WakeSplashEffects
             wt.un = un;
             if (wasDry)
             {
-                wt.enterT = Time.time;
+                wt.enterT = Clock;
                 wt.impacted = false;
                 wt.U = un;
                 wt.LB = 0;
@@ -2907,7 +3003,7 @@ namespace WakeSplashEffects
             // (the spray skirt: the waterline's growth over the first 0.25 s, whether or not the entry is done measuring)
             bool stepped = wt.track;   // (sampled each physics step since the last frame)
             wt.skirtArea = wt.skirtSpread = wt.skirtBlunt = 0;
-            if (wt.enterT >= 0 && Time.time - wt.enterT < SkirtWindow && line.Count > 1 && stepped)
+            if (wt.enterT >= 0 && Clock - wt.enterT < SkirtWindow && line.Count > 1 && stepped)
             {
                 // (each step's growth over its step: as a machine at a frame a step or faster sees it; steps before it
                 // was in (under 2% of it) skipped, as a frame that saw it so is)
@@ -2916,7 +3012,7 @@ namespace WakeSplashEffects
                     if (q.y >= 0.02f)
                         Grow(wt, q.x, step, eU);
             }
-            else if (wt.enterT >= 0 && Time.time - wt.enterT < SkirtWindow && line.Count > 1)
+            else if (wt.enterT >= 0 && Clock - wt.enterT < SkirtWindow && line.Count > 1)
             {
                 float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
                 foreach (Vector2 q in line)
@@ -2945,7 +3041,7 @@ namespace WakeSplashEffects
             }
             if (f1 > f0)
                 wt.LB = Mathf.Max(wt.LB, (f1 - f0) * (s1 - s0));
-            if (Time.time - wt.enterT < 0.1f)
+            if (Clock - wt.enterT < 0.1f)
                 return;
             wt.impacted = true;
             float U = Mathf.Min(wt.U, cfg.splashMaxSpeed), D = Mathf.Max(0.2f, Mathf.Sqrt(wt.LB));
@@ -2959,13 +3055,13 @@ namespace WakeSplashEffects
             // ~20% sooner)
             impacts.Add(new Impact
             {
-                body = body, lat = wt.lat, lon = wt.lon, alt0 = wt.alt0, part = p, U = U, D = D, t = Time.time - wt.enterT,
+                body = body, lat = wt.lat, lon = wt.lon, alt0 = wt.alt0, part = p, U = U, D = D, t = Clock - wt.enterT,
                 jetAt = 1.6f * Mathf.Sqrt(D / 9.81f) * (1 + 1.2f * 9.81f * D / (U * U)),
             });
             if (impacts.Count > 32)
                 impacts.RemoveAt(0);
             float heavy = Mathf.Clamp(Mathf.Sqrt((p.mass + (float)p.GetResourceMass()) * 1000f / Mathf.Max(1f, 1000f * D * D * D)), 0.3f, 1.6f);   // (its mass over a D cube of water's)
-            rings.Add(new Ring { body = body, lat = wt.lat, lon = wt.lon, D = D, U = U, t = Time.time - wt.enterT, dur = 2.5f * Mathf.Sqrt(D / 2.5f), amp = heavy,
+            rings.Add(new Ring { body = body, lat = wt.lat, lon = wt.lon, D = D, U = U, t = Clock - wt.enterT, dur = 2.5f * Mathf.Sqrt(D / 2.5f), amp = heavy,
                                  band = Mathf.Clamp01((wt.spreadMax / Mathf.Max(U, 0.1f) - 1) / 0.5f) * Mathf.Clamp01((U - 4) / 4) });
             if (rings.Count > 32)
                 rings.RemoveAt(0);

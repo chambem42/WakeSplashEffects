@@ -47,6 +47,14 @@ namespace WakeSplashEffects
 
         private void Awake() => Instance = this;
 
+        /// <summary>Every splash forgotten and none to come (WakeFx.Restart: the effects' clock back at 0).</summary>
+        internal void Restart()
+        {
+            lastHeard.Clear();
+            boomed.Clear();
+            pending.Clear();
+        }
+
         private void Start()
         {
             if (pours == null)
@@ -88,7 +96,7 @@ namespace WakeSplashEffects
         {
             if (!Cfg.splashSounds || Cfg.splashVolume <= 0)
                 return;
-            float now = Time.time;
+            float now = WakeFx.Now;
             // (by its source and kind: a slam right after a breach, a sub's bow falling back, is a new sound)
             var key = (source, kind == Kind.Breach);
             bool fresh = !lastHeard.TryGetValue(key, out float last) || now - last > 0.6f;
@@ -141,7 +149,7 @@ namespace WakeSplashEffects
         {
             // (x3: level with stock's splash sound at KSP's ship volume, ~-30 dB RMS for the capsule's)
             float vol = 3f * GameSettings.SHIP_VOLUME * Cfg.splashVolume;
-            float now = Time.time;
+            float now = WakeFx.Now;
             for (int i = pending.Count - 1; i >= 0; i--)
             {
                 Pending p = pending[i];

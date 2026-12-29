@@ -5,14 +5,15 @@ using UnityEngine;
 namespace WakeSplashEffects
 {
     /// <summary>
-    /// A wave simulation on a square of sea around where the camera looks: one height field that the hulls' wakes and the
-    /// entries' rings all go into, so they add up as water does (the analytic Kelvin waves and rings, drawn as slopes
-    /// each on its own, crossed oddly). Tessendorf's iWave: h' = h (2 - a dt)/(1 + a dt) - h_prev/(1 + a dt) - g dt^2 (G*h)
-    /// /(cell (1 + a dt)), G a 13 x 13 kernel standing in for the vertical derivative (deep-water dispersion w^2 = g k),
-    /// calibrated here against plane waves. Driven by displacement: each wetted part's waterline footprint x its draft
-    /// (WakeFx.SimBlobs), the field pushed down as a footprint arrives and let back as it leaves (a moving hull makes its
-    /// wake, a plunging capsule its ring). Edges absorb. Its height, previous height and foam are global textures the
-    /// ocean shader (OceanFoamPainter) draws into Scatterer's normals and foam.
+    /// A wave simulation on a square of sea around the active vessel while it makes waves, else where the camera looks:
+    /// one height field that the hulls' wakes and the entries' rings all go into, so they add up as water does (the
+    /// analytic Kelvin waves and rings, drawn as slopes each on its own, crossed oddly). Tessendorf's iWave:
+    /// h' = h (2 - a dt)/(1 + a dt) - h_prev/(1 + a dt) - g dt^2 (G*h) /(cell (1 + a dt)), G a 13 x 13 kernel standing in
+    /// for the vertical derivative (deep-water dispersion w^2 = g k), calibrated here against plane waves. Driven by
+    /// displacement: each wetted part's waterline footprint x its draft (WakeFx.SimBlobs), the field pushed down as a
+    /// footprint arrives and let back as it leaves (a moving hull makes its wake, a plunging capsule its ring). Edges
+    /// absorb. Its height, previous height and foam are global textures the ocean shader (OceanFoamPainter) draws into
+    /// Scatterer's normals and foam.
     /// </summary>
     [KSPAddon(KSPAddon.Startup.Flight, false)]
     public class WaveSim : MonoBehaviour
@@ -34,6 +35,11 @@ namespace WakeSplashEffects
         private int blobCount;
 
         public bool Active { get; private set; }
+
+        // the height (m) and the foam as they are now (none while off), and world -> uv (rows 0 and 1), for tests
+        internal Texture HeightNow => Active ? h1 : null;
+        internal Texture FoamNow => Active ? f0 : null;
+        internal Matrix4x4 UvMatrix { get; private set; }
 
         private static readonly int HId = Shader.PropertyToID("_SimHeight"), HPId = Shader.PropertyToID("_SimPrev"), FId = Shader.PropertyToID("_SimFoam"),
             MatId = Shader.PropertyToID("_SimMatrix"), E1Id = Shader.PropertyToID("_SimE1"), E2Id = Shader.PropertyToID("_SimE2"),
@@ -61,6 +67,13 @@ namespace WakeSplashEffects
                 Instance = null;
             Shader.SetGlobalFloat(OnId, 0);
             Release();
+        }
+
+        /// <summary>The sea flat again, its textures made anew on the next frame (WakeFx.Restart).</summary>
+        internal void Restart()
+        {
+            Release();
+            acc = 0;
         }
 
         private void Release()
@@ -343,6 +356,7 @@ namespace WakeSplashEffects
             m.SetRow(0, new Vector4(r1.x, r1.y, r1.z, 0.5f - Vector3.Dot(centre, r1)));
             m.SetRow(1, new Vector4(r2.x, r2.y, r2.z, 0.5f - Vector3.Dot(centre, r2)));
             Shader.SetGlobalMatrix(MatId, m);
+            UvMatrix = m;
             Shader.SetGlobalVector(E1Id, e1);
             Shader.SetGlobalVector(E2Id, e2);
             Shader.SetGlobalFloat(CellId, cell);
@@ -392,9 +406,18 @@ namespace WakeSplashEffects
             GUI.DrawTexture(new Rect(Screen.width - s - 10, 10, s, s), vis, ScaleMode.StretchToFill, false);
         }
 
-        // where the camera looks at the sea (kept within the square's half of the point below it)
+        // the active vessel, the sea's surface under it, while it makes the sim's waves (and the sim runs on after it);
+        // else where the camera looks at the sea (kept within the square's half of the point below it). The camera's
+        // look alone left a craft watched from over ~60 m out past the square's far edge (a sub filmed abeam from
+        // 160 m: no sim waves at all), and a pan away from it left its waves behind
         private Vector3d Focus(Camera cam, CelestialBody body)
         {
+            Vessel av = FlightGlobals.ActiveVessel;
+            if (av != null && av.mainBody == body && WakeFx.Now - WakeFx.ActiveInSimAt <= 3 / Mathf.Max(0.01f, Cfg.simDamping))
+            {
+                Vector3d p = av.CoM;
+                return p - (Vector3d)((Vector3)(p - body.position)).normalized * body.GetAltitude(p);
+            }
             Vector3d camPos = cam.transform.position;
             Vector3 u = ((Vector3)(camPos - body.position)).normalized;
             double alt = body.GetAltitude(camPos);

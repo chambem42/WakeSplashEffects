@@ -10,8 +10,8 @@ dotnet build Source/WakeSplashEffects.csproj -c Release "-p:KspManaged=$m/"
 
 [ -n "${GITHUB_ENV:-}" ] || exit 0
 # Otherwise (a push, a pull request, a run by hand that names none): each drop body's 4 t drop from 20 m, whose particles
-# SplashTests.CheckCounts checks against their baseline.
-explicit="Splash_CylinderDrops;Splash_SideCylinderDrops;Splash_SphereDrops;Splash_WedgeDrops;Splash_ApolloPodDrops"
+# SplashTests.CheckCounts checks against their baseline (the capsule's: Look_ApolloPodSplash, a check, runs anyway).
+explicit="Splash_CylinderDrops;Splash_SideCylinderDrops;Splash_SphereDrops;Splash_WedgeDrops"
 params="drops=4@20"
 if [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ]; then
   v=$(jq -r '.inputs.explicit // ""' "$GITHUB_EVENT_PATH"); [ -z "$v" ] || explicit=$v

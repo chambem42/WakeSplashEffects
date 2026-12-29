@@ -100,7 +100,7 @@ namespace WakeSplashEffects
 
         // Kelvin wake waves drawn into Scatterer's ocean normals (its deferred ocean, 0.09+)
         [Persistent] public bool waves = true;
-        // the wave simulation (WaveSim): one height field for the wakes and rings round where the camera looks
+        // the wave simulation (WaveSim): one height field for the wakes and rings round the active vessel (else where the camera looks)
         [Persistent] public bool waveSim = true;
         [Persistent] public float simSize = 160f;         // m across
         [Persistent] public int simResolution = 512;      // texels across
