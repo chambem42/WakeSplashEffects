@@ -17,7 +17,8 @@ namespace WakeSplashEffects.KspTests
     /// between builds (tools/look-compare.py puts two runs side by side). The numbers come from what the mod draws, not
     /// from the screen: its particles (how many of each kind, how high and how far they go) and the textures it draws on
     /// the sea (the wave sim's height and foam, and with Scatterer the foam map painted on its ocean), so they hold
-    /// across GPUs and particle seeds where a screenshot diff would not.
+    /// across GPUs and particle seeds where a screenshot diff would not. But one, the splash's foam on screen
+    /// (ScreenFoam), with a wider band: a drawing gone wrong with the particles right shows only there.
     /// </summary>
     public static class LookTests
     {
@@ -129,7 +130,8 @@ namespace WakeSplashEffects.KspTests
 
         private static double Tol(string name, double b)
         {
-            double rel = name.EndsWith(" top m") ? 0.75 : name.StartsWith("splash") && name.Contains(" sheet ") ? 0.5 : 0.35;
+            // (on screen: the drawing's, which differs by GPU)
+            double rel = name.EndsWith(" top m") ? 0.75 : name.EndsWith(" on screen") || name.StartsWith("splash") && name.Contains(" sheet ") ? 0.5 : 0.35;
             double floor = name.StartsWith("splash 3s") && name.EndsWith(" top m") ? 2
                 : name.EndsWith(" alive") || name.EndsWith(" made") ? 30
                 : name.Contains(" sim ") && name.EndsWith(" m") ? 0.005
@@ -157,8 +159,8 @@ namespace WakeSplashEffects.KspTests
         /// An Apollo-size capsule (crafts/Splash Apollo Pod.craft; 4 t: mass param) dropped from 20 m (dropHeight) onto the
         /// sea at noon, hanging as under its parachutes (capsuleTilt, capsuleTiltAzimuth, capsuleCoM: Splash_ApolloPodDrops'),
         /// watched from 30 m off, 8 deg down: its particles at 0.5, 1 and 3 s after it reaches the water, the wave sim and
-        /// foam map round the spot at 3 s, a screenshot at each; clip-splash. Its motion replayed, motions/apollo.motion
-        /// (LookMotion)
+        /// foam map round the spot at 3 s, a screenshot at each; the foam on the sea round it at 3 and 6 s (SeaFoam);
+        /// clip-splash. Its motion replayed, motions/apollo.motion (LookMotion)
         /// </summary>
         [UITest(Kind = "Check", Mods = SplashTests.Mods, StartsAt = StartState.Flight, Craft = "Splash Apollo Pod", CraftDir = "VAB", LaunchSite = "LaunchPad", TimeoutSec = 1800)]
         public static IEnumerator Look_ApolloPodSplash(TestContext ctx) =>
@@ -665,6 +667,11 @@ namespace WakeSplashEffects.KspTests
                     TestTools.Still(v);
                     yield return fixedWait;
                 }
+                // (the sea's brightness round the spot on screen, nothing on it yet: what its foam on screen is measured
+                // against. Still before the next physics step)
+                yield return new WaitForEndOfFrame();
+                float seaLuma = SeaOnScreen(Spot(), SeaFoamR);
+                ctx.Record("sea on screen", seaLuma.ToString("0.###", CultureInfo.InvariantCulture));
                 // (from here its motion as recorded: LookMotion; motion=record records it, motion=physics leaves it to FAR,
                 // whose drop strayed from machine to machine: CI's splash cloud 2439 - 3452 against 2508 here)
                 LookMotion motion = LookMotion.Start(ctx, "apollo", v, () => body.GetWorldSurfacePosition(lat, lon, 0), pc.OutDir);
@@ -709,12 +716,16 @@ namespace WakeSplashEffects.KspTests
                             pc.M($"{tag} foam map cover", fm.Share(0.1f));
                             SavePng(Path.Combine(pc.OutDir, "splash-3s-foam-map.png"), fm.Draw(diverging: false, px: 4));
                         }
+                        yield return SeaFoam(pc, tag, f, seaLuma);
                     }
                     yield return Snap.Shot(ctx, pc.Shot + tag);
                 }
                 Made(pc, "splash", counts0, new[] { "skirt", "sheet", "spray", "splash cloud", "mist", "splash foam" });
                 while (Planetarium.GetUniversalTime() - tHit < 6)
                     yield return fixedWait;
+                // (the foam left on the sea at the clip's end: CI's Windows reference once drew it a faint ring, its
+                // particles as every other run's)
+                yield return SeaFoam(pc, "splash 6s", Spot(), seaLuma);
                 Clip.End(ref clipGo);
                 motion.Dispose();
                 ctx.Record("motion", motion.Said);
@@ -1494,8 +1505,7 @@ namespace WakeSplashEffects.KspTests
         /// (3 a second) the screen at Height pixels high (its width as its shape gives), cropped to CropW x CropH round
         /// Target (a world point, where Anchor puts it in the crop: 0..1 from its left and top; the crop kept in the frame),
         /// into Dir as 000.jpg, 001.jpg, ... and the interval in clip.txt (tools/look-compare.py animates them), until
-        /// ended. -batchmode draws no frames: there the screen's cameras are drawn into the clip's texture, as KspTest's
-        /// Snap draws a screenshot.
+        /// ended (GrabScreen).
         /// </summary>
         internal class Clip : MonoBehaviour
         {
@@ -1554,45 +1564,11 @@ namespace WakeSplashEffects.KspTests
 
             private void Grab()
             {
-                int h = Height, w = Mathf.RoundToInt(Height * (float)Screen.width / Mathf.Max(1, Screen.height));
-                RenderTexture rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
-                RenderTexture prev = RenderTexture.active;
                 Texture2D tex = null, crop = null;
                 try
                 {
-                    if (Application.isBatchMode)
-                    {
-                        RenderTexture.active = rt;
-                        GL.Clear(true, true, Color.black);
-                        foreach (Camera c in Camera.allCameras.Where(c => c.targetTexture == null).OrderBy(c => c.depth).ToList())
-                        {
-                            c.targetTexture = rt;
-                            try
-                            {
-                                c.Render();
-                            }
-                            finally
-                            {
-                                c.targetTexture = null;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        Texture2D screen = ScreenCapture.CaptureScreenshotAsTexture();
-                        try
-                        {
-                            Graphics.Blit(screen, rt);
-                        }
-                        finally
-                        {
-                            Destroy(screen);
-                        }
-                    }
-                    tex = new Texture2D(w, h, TextureFormat.RGB24, false);
-                    RenderTexture.active = rt;
-                    tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
-                    tex.Apply(false);
+                    tex = GrabScreen(Height);
+                    int w = tex.width, h = tex.height;
 
                     // the crop round the target (pixel rows from the bottom, as the texture's)
                     int cw = Math.Min(CropW, w), ch = Math.Min(CropH, h);
@@ -1607,8 +1583,6 @@ namespace WakeSplashEffects.KspTests
                 }
                 finally
                 {
-                    RenderTexture.active = prev;
-                    RenderTexture.ReleaseTemporary(rt);
                     if (tex != null)
                         Destroy(tex);
                     if (crop != null)
@@ -1890,6 +1864,186 @@ namespace WakeSplashEffects.KspTests
                     UnityEngine.Object.Destroy(r.tex);
             }
             return d;
+        }
+
+        // the foam on the sea within SeaFoamR m of the frame's origin, now: "TAG foam cover" (its particles') and, at the
+        // frame's end, "TAG foam on screen" (as drawn: against sea, the sea's brightness there before, SeaOnScreen's)
+        private const float SeaFoamR = 15;
+
+        private static IEnumerator SeaFoam(PassCtx pc, string tag, Frame f, float sea)
+        {
+            pc.M($"{tag} foam cover", FoamCover(f, SeaFoamR));
+            yield return new WaitForEndOfFrame();
+            pc.M($"{tag} foam on screen", ScreenFoam(f, SeaFoamR, sea));
+        }
+
+        // the share of the sea within r m of the frame's origin that the surface foam's particles cover (foam, splash
+        // foam, upwell, on the water): each a disc as big as its streak (the area of its size), as opaque as its colour's
+        // alpha (their fade), laid over cells 0.5 m (each cell: 1 - the product of what each lets through), averaged over
+        // the cells. What the particles would cover, not what is drawn: the same on every GPU (ScreenFoam sees the drawing)
+        private static double FoamCover(Frame f, float r)
+        {
+            const float cell = 0.5f;
+            int n = Mathf.CeilToInt(r / cell), side = 2 * n + 1;
+            var through = new float[side * side];
+            for (int i = 0; i < through.Length; i++)
+                through[i] = 1;
+            var all = (Dictionary<ParticleSystem, string>)StatsMethod(ref systems, "Systems").Invoke(null, null);
+            foreach (KeyValuePair<ParticleSystem, string> kv in all)
+            {
+                ParticleSystem ps = kv.Key;
+                if (ps == null || !(kv.Value.Contains("foam") || kv.Value == "upwell"))
+                    continue;
+                var buf = new ParticleSystem.Particle[ps.particleCount];
+                int cnt = ps.GetParticles(buf);
+                ParticleSystem.MainModule main = ps.main;
+                Transform space = main.simulationSpace == ParticleSystemSimulationSpace.Local ? ps.transform
+                    : main.simulationSpace == ParticleSystemSimulationSpace.Custom ? main.customSimulationSpace : null;
+                for (int p = 0; p < cnt; p++)
+                {
+                    Vector3 at = f.Local(space != null ? space.TransformPoint(buf[p].position) : buf[p].position);
+                    float a = buf[p].GetCurrentColor(ps).a / 255f;
+                    if (Math.Abs(at.y) > 1 || a <= 0)
+                        continue;
+                    Vector3 s3 = buf[p].GetCurrentSize3D(ps);
+                    float rad = 0.5f * Mathf.Sqrt(Mathf.Abs(s3.x * s3.y));
+                    int ci = Mathf.RoundToInt(at.x / cell) + n, ck = Mathf.RoundToInt(at.z / cell) + n;
+                    if (rad < 0.6f * cell)
+                    {
+                        // (smaller than a cell: its share of the nearest)
+                        if (ci >= 0 && ci < side && ck >= 0 && ck < side)
+                            through[ck * side + ci] *= 1 - a * Mathf.Min(1, Mathf.PI * rad * rad / (cell * cell));
+                        continue;
+                    }
+                    int reach = Mathf.CeilToInt(rad / cell);
+                    for (int k = Math.Max(0, ck - reach); k <= Math.Min(side - 1, ck + reach); k++)
+                        for (int i = Math.Max(0, ci - reach); i <= Math.Min(side - 1, ci + reach); i++)
+                        {
+                            float dx = (i - n) * cell - at.x, dz = (k - n) * cell - at.z;
+                            if (dx * dx + dz * dz <= rad * rad)
+                                through[k * side + i] *= 1 - a;
+                        }
+                }
+            }
+            double sum = 0;
+            int cells = 0;
+            for (int k = 0; k < side; k++)
+                for (int i = 0; i < side; i++)
+                {
+                    float x = (i - n) * cell, z = (k - n) * cell;
+                    if (x * x + z * z <= r * r)
+                    {
+                        sum += 1 - through[k * side + i];
+                        cells++;
+                    }
+                }
+            return sum / cells;
+        }
+
+        // the share of the sea within r m of the frame's origin drawn as foam on the screen now: over 0.3 brighter than
+        // the sea there before the splash (sea: SeaOnScreen's; KSP's sea about 0.35, Scatterer's 0.2, whose painted foam is
+        // a pale blue-grey under a fixed cut. Not the open sea round it then: the splash's haze over that raised it).
+        // Called at the frame's end. As drawn (particles or the painted foam map), so it differs by GPU and setup; but it
+        // alone saw CI's Windows splash foam drawn as a faint ring (6 s on: under 4% of the sea bright, against 36 - 44%)
+        private static double ScreenFoam(Frame f, float r, float sea)
+        {
+            List<float> l = ScreenLuma(f, r);
+            return l.Count == 0 ? 0 : l.Count(x => x > sea + 0.3f) / (double)l.Count;
+        }
+
+        // the sea's brightness within r m of the frame's origin on the screen now: the median of ScreenLuma's. Called at
+        // the frame's end, before anything is on the sea
+        private static float SeaOnScreen(Frame f, float r)
+        {
+            List<float> l = ScreenLuma(f, r);
+            l.Sort();
+            return l.Count == 0 ? 0 : l[l.Count / 2];
+        }
+
+        // the screen's luminance at points every 0.5 m on the sea within r m of the frame's origin, those off the screen
+        // or behind a part (a ray from the camera) left out
+        private static List<float> ScreenLuma(Frame f, float r)
+        {
+            const float step = 0.5f;
+            Camera cam = FlightCamera.fetch.mainCamera;
+            Vector3 eye = cam.transform.position;
+            var l = new List<float>();
+            Texture2D tex = GrabScreen(540);
+            try
+            {
+                int n = Mathf.FloorToInt(r / step);
+                for (int k = -n; k <= n; k++)
+                    for (int i = -n; i <= n; i++)
+                    {
+                        float x = i * step, z = k * step;
+                        if (x * x + z * z > r * r)
+                            continue;
+                        Vector3 w = f.World(x, z), vp = cam.WorldToViewportPoint(w), d = w - eye;
+                        if (vp.z <= 0 || vp.x < 0 || vp.x >= 1 || vp.y < 0 || vp.y >= 1)
+                            continue;
+                        if (Physics.Raycast(eye, d.normalized, out RaycastHit hit, d.magnitude - 0.2f, 1) && hit.collider.GetComponentInParent<Part>() != null)
+                            continue;
+                        Color c = tex.GetPixel((int)(vp.x * tex.width), (int)(vp.y * tex.height));
+                        l.Add(0.299f * c.r + 0.587f * c.g + 0.114f * c.b);
+                    }
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(tex);
+            }
+            return l;
+        }
+
+        // the screen now, height pixels high (its width as its shape gives); the caller destroys it. -batchmode draws no
+        // frames: there the screen's cameras are drawn into it, as KspTest's Snap draws a screenshot. Windowed, called at
+        // the frame's end
+        internal static Texture2D GrabScreen(int height)
+        {
+            int h = height, w = Mathf.RoundToInt(height * (float)Screen.width / Mathf.Max(1, Screen.height));
+            RenderTexture rt = RenderTexture.GetTemporary(w, h, 24, RenderTextureFormat.ARGB32);
+            RenderTexture prev = RenderTexture.active;
+            try
+            {
+                if (Application.isBatchMode)
+                {
+                    RenderTexture.active = rt;
+                    GL.Clear(true, true, Color.black);
+                    foreach (Camera c in Camera.allCameras.Where(c => c.targetTexture == null).OrderBy(c => c.depth).ToList())
+                    {
+                        c.targetTexture = rt;
+                        try
+                        {
+                            c.Render();
+                        }
+                        finally
+                        {
+                            c.targetTexture = null;
+                        }
+                    }
+                }
+                else
+                {
+                    Texture2D screen = ScreenCapture.CaptureScreenshotAsTexture();
+                    try
+                    {
+                        Graphics.Blit(screen, rt);
+                    }
+                    finally
+                    {
+                        UnityEngine.Object.Destroy(screen);
+                    }
+                }
+                var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                tex.Apply(false);
+                return tex;
+            }
+            finally
+            {
+                RenderTexture.active = prev;
+                RenderTexture.ReleaseTemporary(rt);
+            }
         }
 
         // a texture's red channel read back, halved (bilinear: a box filter) until no wider than max
