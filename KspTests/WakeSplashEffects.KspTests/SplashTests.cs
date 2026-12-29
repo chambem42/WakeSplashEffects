@@ -28,40 +28,39 @@ namespace WakeSplashEffects.KspTests
         internal const double OreUnitsPerM3 = 139.664;              // ProceduralParts' Ore tank
 
         // Each body's particles, by kind, from its 4 t drop from 20 m (the first of the default drops; the later ones carry
-        // the last one's wallowing, a capsule's most), measured 2026-12-27 with FAR 0.17.0.13 at 119 and at 50 frames a game
-        // second (maxFps=20, as a CI runner draws) and averaged: the two within ~20% of each other for every kind of 50 or
-        // more. Kinds left out had 0. (With FAR 0.17.0.4 the cylinders laid hull foam, 86 - 109, only on the drops they
-        // floated after, so drifting sideways; with 0.17.0.13 they lay none)
+        // the last one's wallowing, a capsule's most), measured 2026-12-28 with FAR 0.17.0.13, the frames held at 50 a game
+        // second (gameFps) and the spray seeded, drawn as fast as it ran and at 20 a real second (maxFps=20, as a CI runner
+        // draws), averaged: the ball and the wedge the same both ways, the cylinders and the capsule within ~10% (FAR's
+        // wallowing). Kinds left out had 0. (With FAR 0.17.0.4 the cylinders laid hull foam, 86 - 109, only on the drops
+        // they floated after, so drifting sideways; with 0.17.0.13 they lay none)
         private const double CheckMass = 4, CheckHeight = 20;
 
         private static readonly Dictionary<string, Dictionary<string, long>> Baseline = new Dictionary<string, Dictionary<string, long>>
         {
             ["Cylinder"] = new Dictionary<string, long>
             {
-                ["skirt"] = 1407, ["sheet"] = 499, ["spray"] = 1806, ["splash cloud"] = 2250, ["haze"] = 2, ["mist"] = 234,
-                ["splash mist"] = 477, ["splash foam"] = 373, ["upwell"] = 322,
+                ["skirt"] = 1406, ["sheet"] = 541, ["spray"] = 1882, ["slam spray"] = 18, ["splash cloud"] = 2224, ["haze"] = 2,
+                ["mist"] = 249, ["splash mist"] = 471, ["splash foam"] = 366, ["upwell"] = 325,
             },
             ["SideCylinder"] = new Dictionary<string, long>
             {
-                ["skirt"] = 1474, ["sheet"] = 362, ["spray"] = 1400, ["splash cloud"] = 2117, ["haze"] = 5, ["mist"] = 212,
-                ["splash mist"] = 436, ["splash foam"] = 385, ["upwell"] = 314,
+                ["skirt"] = 1422, ["sheet"] = 368, ["spray"] = 1416, ["splash cloud"] = 2113, ["haze"] = 3, ["mist"] = 231,
+                ["splash mist"] = 446, ["splash foam"] = 377, ["upwell"] = 318,
             },
             ["Sphere"] = new Dictionary<string, long>
             {
-                ["skirt"] = 856, ["sheet"] = 627, ["spray"] = 1514, ["slam spray"] = 10, ["splash cloud"] = 673, ["haze"] = 1,
-                ["mist"] = 155, ["splash mist"] = 147, ["splash foam"] = 263, ["upwell"] = 317,
+                ["skirt"] = 856, ["sheet"] = 610, ["spray"] = 1552, ["slam spray"] = 8, ["splash cloud"] = 666, ["haze"] = 1,
+                ["mist"] = 158, ["splash mist"] = 158, ["splash foam"] = 270, ["upwell"] = 328,
             },
-            // (an edge-down wedge throws no skirt and no splash cloud: its waterline spreads slower than it goes in. Its sheet and
-            // spray are less at CI's 26 frames a game second: sheet 1240-1617, spray 2098-2417 there, against 2011 and 3178
-            // measured as above; set between, so either is within its factor of 2)
+            // (an edge-down wedge throws no skirt and no splash cloud: its waterline spreads slower than it goes in)
             ["Wedge"] = new Dictionary<string, long>
             {
-                ["sheet"] = 1600, ["spray"] = 2600, ["mist"] = 22,
+                ["sheet"] = 1617, ["spray"] = 3071, ["mist"] = 24,
             },
             ["Capsule"] = new Dictionary<string, long>
             {
-                ["skirt"] = 2670, ["sheet"] = 600, ["spray"] = 1994, ["slam spray"] = 2, ["splash cloud"] = 2281, ["haze"] = 7,
-                ["mist"] = 384, ["splash mist"] = 474, ["foam"] = 90, ["splash foam"] = 715, ["upwell"] = 312,
+                ["skirt"] = 2680, ["sheet"] = 626, ["spray"] = 2061, ["slam spray"] = 2, ["splash cloud"] = 2303, ["haze"] = 5,
+                ["mist"] = 373, ["splash mist"] = 479, ["foam"] = 84, ["splash foam"] = 690, ["upwell"] = 318,
             },
         };
 
@@ -160,8 +159,8 @@ namespace WakeSplashEffects.KspTests
         /// impacts.txt: the frame each reaches the water, its mass, height and speed, to line the drops up side by side),
         /// the camera camDistance m (default 20) off, camPitch deg (default 3) down, aimed camAim m (default 4) above the
         /// water where it falls. Recorded (with WakeSplashEffects' particles by kind, splash.csv's n_ columns, and the frames a
-        /// game second, fps; maxFps=N holds the frame rate to N), not asserted, but for the particles of its 4 t drop from
-        /// 20 m (CheckCounts).
+        /// game second, fps: held at gameFps (default 50); maxFps=N holds the real frame rate to N), not asserted, but for
+        /// the particles of its 4 t drop from 20 m (CheckCounts).
         /// </summary>
         [UITest(Kind = "Measure", Explicit = true, Mods = Mods, StartsAt = StartState.Flight, Craft = "Splash Cylinder", CraftDir = "VAB",
                 LaunchSite = "LaunchPad", TimeoutSec = 2400)]
@@ -250,6 +249,16 @@ namespace WakeSplashEffects.KspTests
                 GameSettings.PHYSICS_FRAME_DT_LIMIT = (float)frameDt;
                 Time.maximumDeltaTime = (float)frameDt;
                 ctx.Record("frameDt", $"{frameDt:F3} s (was {frameDtWas:F3})");
+            }
+            // (gameFps=N: the frames held at N a game second, default 50 (0: as fast as it runs), as the particles' emission
+            // depends on it: free, the wedge's sheet was 796 - 1617 on CI runners at 25 - 28 against 2011 here at 119;
+            // record=true holds them at its own fps)
+            int captureWas = Time.captureFramerate;
+            int gameFps = (int)ctx.ParamDouble("gameFps", 50);
+            if (gameFps > 0)
+            {
+                Time.captureFramerate = gameFps;
+                ctx.Record("gameFps", $"{gameFps} frames a game second");
             }
             GameObject recorderGo = null, anchorGo = null;
             // (param farSet=Name=value|Name=value: FAR's PartHydrodynamics static coefficients for this run, put back after)
@@ -407,7 +416,8 @@ namespace WakeSplashEffects.KspTests
                         File.WriteAllText(dropsPath, drops.ToString());
                     }
 
-                    // let fall
+                    // let fall (the mod's random draws seeded: the same splash each run)
+                    LookTests.SeedSpray(1);
                     if (drift != 0)
                         foreach (Part p in v.parts)
                             if (p.Rigidbody != null)
@@ -507,9 +517,9 @@ namespace WakeSplashEffects.KspTests
                 if (recorderGo != null)
                 {
                     UnityEngine.Object.Destroy(recorderGo);
-                    Time.captureFramerate = 0;
                     GameEvents.onShowUI.Fire();
                 }
+                Time.captureFramerate = captureWas;
                 if (anchorGo != null)
                 {
                     if (FlightGlobals.ActiveVessel != null)

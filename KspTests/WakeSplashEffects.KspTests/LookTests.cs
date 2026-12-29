@@ -1663,7 +1663,7 @@ namespace WakeSplashEffects.KspTests
 
         // the spray's random sequence restarted at seed: the mod's own (WakeFx.Seed: KSP's draws on Unity's shared one, at
         // moments that differ from pass to pass, shifted it), and Unity's shared one as well, for a build without it
-        private static void SeedSpray(int seed)
+        internal static void SeedSpray(int seed)
         {
             UnityEngine.Random.InitState(seed);
             FxType()?.GetMethod("Seed", BindingFlags.Public | BindingFlags.Static)?.Invoke(null, new object[] { seed });
