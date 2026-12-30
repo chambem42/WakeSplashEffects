@@ -2,7 +2,7 @@
 # A pull request's LookTests pictures and clips beside the reference ones the default branch keeps
 # (KspTests/WakeSplashEffects.KspTests/look-reference/LEG), in the pull request's one comment (found by its first line),
 # updated each run. A leg's are new when its metrics changed against the reference's (tools/look-compare.py: by over 25%
-# and over their tolerance, or out of their band), the pull request changed look-baseline.txt, or there is no reference
+# and over their tolerance, or out of their band; not those without a band), the pull request changed look-baseline.txt, or there is no reference
 # yet, and the run has every look test the reference has: those replace the reference when the pull request merges
 # (.github/ci/look-reference.sh).
 #
