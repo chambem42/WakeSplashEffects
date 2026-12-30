@@ -232,6 +232,44 @@ namespace WakeSplashEffects.KspTests
             Run(ctx, nameof(Look_ConcordeDitching), "concorde", pc => DitchPass(pc, Concorde),
                 (pc, which) => Assert.True(Over(pc.Metrics, "concorde motion touch s", -1), "it touched the water" + which));
 
+        // ---- a part of a craft going into open water after another part has gone in: its own splash, not the first's (the
+        // mod cuts a later part's to a third, thrown the first's way, where the first has parted the water for it: a pod
+        // after its heat shield)
+
+        /// <summary>
+        /// Look_A300Ditching banked 45 deg (a300tipBank), the wing toward the camera down: that wingtip in first, then the
+        /// rest of the plane (a wing's length off) as it slews round; the camera 90 m off; its particles 0.5, 1 and 2 s
+        /// after it touches the water. When its parts went in: "parts in". clip-a300tip. Its motion replayed,
+        /// motions/a300tip.motion (LookMotion)
+        /// </summary>
+        [UITest(Kind = "Check", Mods = SplashTests.Mods, StartsAt = StartState.Flight, Craft = "Stearwing A300", CraftDir = "SPH", LaunchSite = "Runway", TimeoutSec = 2400)]
+        public static IEnumerator Look_A300WingtipDitching(TestContext ctx) =>
+            Run(ctx, nameof(Look_A300WingtipDitching), "a300tip", pc => DitchPass(pc, A300Tip),
+                (pc, which) => Assert.True(Over(pc.Metrics, "a300tip motion touch s", -1), "it touched the water" + which));
+
+        /// <summary>
+        /// The stock Gull, a seaplane on two floats, landing as a pilot would set one down: 30 m/s, 6 deg nose up, sinking
+        /// 1 m/s, flaps 2, half its fuel, banked 4 deg (gull...), so one float touches a moment before the other; the
+        /// camera 40 m off. Its particles 0.5, 1 and 2 s after it touches the water. clip-gull. Its motion
+        /// replayed, motions/gull.motion (LookMotion)
+        /// </summary>
+        [UITest(Kind = "Check", Mods = SplashTests.Mods, StartsAt = StartState.Flight, Craft = "Gull", CraftDir = "SPH", LaunchSite = "Runway", TimeoutSec = 2400)]
+        public static IEnumerator Look_GullFloatLanding(TestContext ctx) =>
+            Run(ctx, nameof(Look_GullFloatLanding), "gull", pc => DitchPass(pc, Gull),
+                (pc, which) => Assert.True(Over(pc.Metrics, "gull motion touch s", -1), "it touched the water" + which));
+
+        /// <summary>
+        /// A spent first stage (crafts/Splash Booster.craft: four 10 m tanks, 40 m long, 3.7 m across; 25 t, 35% of it in
+        /// its bottom tank, as engines) falling tail first, 45 deg off the vertical, 12 m/s down, 4 m/s along, and tipping
+        /// on at 0.5 rad/s (booster...): its tail in, then its tanks slapping down one after another along 40 m within a
+        /// second; the camera 130 m off. Its particles 0.5, 1 and 2 s after it touches the water. clip-booster. Its motion
+        /// replayed, motions/booster.motion (LookMotion)
+        /// </summary>
+        [UITest(Kind = "Check", Mods = SplashTests.Mods, StartsAt = StartState.Flight, Craft = "Splash Booster", CraftDir = "VAB", LaunchSite = "LaunchPad", TimeoutSec = 2400)]
+        public static IEnumerator Look_BoosterTopple(TestContext ctx) =>
+            Run(ctx, nameof(Look_BoosterTopple), "booster", pc => DitchPass(pc, Booster),
+                (pc, which) => Assert.True(Over(pc.Metrics, "booster motion touch s", -1), "it touched the water" + which));
+
         // the Concorde's mods: its wings B9 Procedural Wings, its engines AJE, its gear Kerbal Foundries (its fuselage
         // CustomProceduralParts; its parts as FAR's tests make them, mods/WakeSplashEffectsTests/Concorde.cfg)
         internal const string ConcordeMods = SplashTests.Mods + ";B9-PWings-Fork;AdvancedJetEngine;KerbalFoundriesContinued";
@@ -409,7 +447,7 @@ namespace WakeSplashEffects.KspTests
 
         // the crafts the look tests launch (each launch leaves the one before in the world: a capsule floating where the next
         // lands, a pass's plane where the next ditches)
-        private static readonly string[] LookCrafts = { "Splash Apollo Pod", HullCraft, "Splash Submarine", "Stearwing A300", "Concorde" };
+        private static readonly string[] LookCrafts = { "Splash Apollo Pod", HullCraft, "Splash Submarine", "Stearwing A300", "Concorde", "Gull", "Splash Booster" };
 
         /// <summary>
         /// Every craft a look test launched but the active one, loaded near it, taken out of the world, then a few frames.
@@ -1067,12 +1105,27 @@ namespace WakeSplashEffects.KspTests
             public int CropW, CropH;
             // (the wave sim's look, s after it touches the water: stopped, before it drifts (PSimAt))
             public double SimAt = 8;
+            // (banked, deg: the wing toward the camera down, its tip the lowest point (P + "Bank"))
+            public double Bank;
+            // (tipping nose down as it is let go, rad/s: a stage toppling as it falls (P + "Spin"))
+            public double Spin;
+            // (the share of its mass in its aftmost part, as a stage's engines; 0: as the craft has it)
+            public double TailShare;
+            // (the particles' looks, s after it touches the water: each the mean of five 0.2 s apart round it)
+            public double[] Looks = { 0.5, 1 };
         }
 
         private static readonly Ditch A300 = new Ditch { Prefix = "a300", Speed = 65, Pitch = 10, Sink = 1.5, Height = 0.3, Fuel = 0.1, Mass = 28, Flaps = 3, GearDown = true, CamDistance = 70, CamPitch = 10, Watch = 20, CropW = 1300, CropH = 420 };
         // (Concorde lands at about 160 kt, 10-11 deg nose up: its tail well under its main gear; FAR's Dec 6 ditching's
         // speed, pitch, fuel and mass)
         private static readonly Ditch Concorde = new Ditch { Prefix = "concorde", Speed = 78, Pitch = 11, Sink = 1.5, Height = 3, CamDistance = 120, CamPitch = 10, Watch = 20, CropW = 1500, CropH = 460, Fuel = 0.1, Mass = 95 };
+        // (as A300, banked 45 deg: a wingtip in first, the rest of it after)
+        private static readonly Ditch A300Tip = new Ditch { Prefix = "a300tip", Speed = 65, Pitch = 10, Sink = 1.5, Height = 0.3, Fuel = 0.1, Mass = 28, Flaps = 3, GearDown = true, Bank = 45, CamDistance = 90, CamPitch = 10, Watch = 20, CropW = 1500, CropH = 600, Looks = new[] { 0.5, 1, 2 } };
+        // (the stock Gull: a float on each side, landing at about its slowest, banked a little: one float in before the other)
+        private static readonly Ditch Gull = new Ditch { Prefix = "gull", Speed = 30, Pitch = 6, Sink = 1, Height = 0.3, Fuel = 0.5, Flaps = 2, Bank = 4, CamDistance = 40, CamPitch = 8, Watch = 15, CropW = 1200, CropH = 460, Looks = new[] { 0.5, 1, 2 } };
+        // (a spent stage, 25 t, a third of it its engines, falling tail first 45 deg off the vertical and tipping on: its
+        // tail in, then the rest of it slapping down within a second)
+        private static readonly Ditch Booster = new Ditch { Prefix = "booster", Speed = 4, Pitch = 45, Sink = 12, Height = 0.3, Spin = 0.5, Fuel = 0, Mass = 25, TailShare = 0.35, CamDistance = 130, CamPitch = 8, Watch = 15, CropW = 1600, CropH = 700, Looks = new[] { 0.5, 1, 2 } };
 
         // a craft's length along its root part's up (a plane's nose): its colliders' world bounds' corners' extent (m)
         private static double Length(Vessel v)
@@ -1231,8 +1284,22 @@ namespace WakeSplashEffects.KspTests
                 // scaled; heavier, its dry mass only. The dry mass is a module's mass on each part, as stock sets a part's mass
                 // from its prefab's again)
                 double mass = ctx.ParamDouble(P + "Mass", d.Mass), dry = v.parts.Sum(q => (double)q.mass), res = v.parts.Sum(q => (double)q.GetResourceMass());
-                double massScale = 1;
-                if (!double.IsNaN(mass) && mass < dry + res)
+                double massScale = 1, tailShare = ctx.ParamDouble(P + "TailShare", d.TailShare);
+                if (!double.IsNaN(mass) && tailShare > 0)
+                {
+                    // (TailShare of it in its aftmost part, the rest shared as the others' masses are)
+                    Part tail = v.parts.OrderBy(q => Vector3.Dot(q.transform.position, v.rootPart.transform.up)).First();
+                    double others = v.parts.Where(q => q != tail).Sum(q => q.mass + (double)q.GetResourceMass());
+                    foreach (Part p in v.parts)
+                    {
+                        double now = p.mass + p.GetResourceMass();
+                        double want = p == tail ? tailShare * mass : (1 - tailShare) * mass * now / others;
+                        var mod = (LookMassScale)p.AddModule(nameof(LookMassScale), true);
+                        mod.Delta = (float)(want - now);
+                        p.UpdateMass();
+                    }
+                }
+                else if (!double.IsNaN(mass) && mass < dry + res)
                 {
                     massScale = mass / (dry + res);
                     foreach (Part p in v.parts)
@@ -1273,6 +1340,17 @@ namespace WakeSplashEffects.KspTests
                 // set there, held a second: nose along its heading pitched up, belly down, flying along it and sinking
                 Vector3 noseDir = (heading * (float)Math.Cos(pitch0 * Math.PI / 180) + up0 * (float)Math.Sin(pitch0 * Math.PI / 180)).normalized;
                 Vector3 belly = -Vector3.ProjectOnPlane(up0, noseDir).normalized;
+                // (banked: rolled about its nose, the wing toward the camera down)
+                Quaternion attitude = Quaternion.LookRotation(belly, noseDir);
+                double bank = ctx.ParamDouble(P + "Bank", d.Bank);
+                if (bank != 0)
+                {
+                    Vector3 toCam = Vector3.ProjectOnPlane(cam.mainCamera.transform.position - v.CoM, up0);
+                    Quaternion a = Quaternion.AngleAxis((float)bank, noseDir) * attitude, b = Quaternion.AngleAxis(-(float)bank, noseDir) * attitude;
+                    Vector3 wing = a * Vector3.right;
+                    float camWingUp = Vector3.Dot(Vector3.Dot(wing, toCam) > 0 ? wing : -wing, up0);
+                    attitude = camWingUp < 0 ? a : b;
+                }
                 Vector3 vel = heading * (float)speed - up0 * (float)sink;
                 var fixedWait = new WaitForFixedUpdate();
                 double t0 = Planetarium.GetUniversalTime();
@@ -1281,7 +1359,7 @@ namespace WakeSplashEffects.KspTests
                 {
                     Vector3d site = body.GetWorldSurfacePosition(lat, lon, 0);
                     // (a plane's craft: its root's y along the nose, z down through its belly)
-                    v.SetRotation(Quaternion.LookRotation(belly, noseDir));
+                    v.SetRotation(attitude);
                     v.SetPosition(site - (Vector3d)heading * ahead + (Vector3d)up0 * h0);
                     double low = TestTools.LowestAltitude(v, body);
                     v.SetPosition(v.vesselTransform.position + up0 * (float)(h0 - low));
@@ -1297,11 +1375,28 @@ namespace WakeSplashEffects.KspTests
                     yield return fixedWait;
                 }
                 ctx.Record("gear", Ctrl.GearStates());
+                // (tipping: nose down at Spin rad/s about its centre of mass, each part moving with it)
+                double spin = ctx.ParamDouble(P + "Spin", d.Spin), speed0 = 0;
+                // (and what falling from its highest part's height adds: a toppling stage's top falls its length)
+                double fall = Math.Sqrt(2 * 9.81 * Math.Max(0, v.parts.Max(p => body.GetAltitude(p.transform.position))));
+                {
+                    Vector3 w = Vector3.Cross(up0, noseDir).normalized * (float)spin, com = v.CoM;
+                    foreach (Part p in v.parts)
+                        if (p.Rigidbody != null)
+                        {
+                            if (spin != 0)
+                            {
+                                p.Rigidbody.angularVelocity = w;
+                                p.Rigidbody.velocity += Vector3.Cross(w, p.Rigidbody.worldCenterOfMass - com);
+                            }
+                            speed0 = Math.Max(speed0, ((Vector3d)p.Rigidbody.velocity + Krakensbane.GetFrameVelocity()).magnitude);
+                        }
+                }
                 // (from here its motion as recorded: LookMotion; motion=record records it, motion=physics leaves it to FAR)
                 LookMotion motion = LookMotion.Start(ctx, P, v, () => body.GetWorldSurfacePosition(lat, lon, 0), pc.OutDir);
                 s.Undo(motion.Dispose);
 
-                // let go: followed every physics step; the particles round it 0.5 and 1 s after it touches the water (not
+                // let go: followed every physics step; the particles round it 0.5 and 1 s after it touches the water (Looks; not
                 // later: by 3 s how fast it has slowed varies, its skirt and splash cloud by a half or double)
                 RestartSpray();
                 SeedSpray(ctx.Param("seed") != null ? (int)ctx.ParamDouble("seed", 1) : 1);
@@ -1314,6 +1409,24 @@ namespace WakeSplashEffects.KspTests
                     // (diagnostic, clipInterval=S: a frame each S game seconds, as 0.02 for one each physics step)
                     if (ctx.Param("clipInterval") != null)
                         clipGo.GetComponent<Clip>().Interval = (float)ctx.ParamDouble("clipInterval", 1.0 / 3);
+                }
+                // (video=true, the first pass, windowed (the screen as drawn): Look/video-P.mp4 at 1080p (no sound), from its
+                // letting go to videoSec (default 10) s after it touches the water, at the pinned frame rate; ffmpeg=PATH)
+                GameObject videoGo = null;
+                double videoSec = ctx.ParamDouble("videoSec", 10);
+                if (pc.First && ctx.Param("video") == "true")
+                {
+                    videoGo = new GameObject("LookVideo");
+                    var rec = videoGo.AddComponent<TestTools.Recorder>();
+                    rec.Dir = pc.OutDir;
+                    rec.Video = Path.Combine(pc.OutDir, $"video-{P}.mp4");
+                    rec.Fps = Time.captureFramerate > 0 ? Time.captureFramerate : 50;
+                    rec.Height = 1080;
+                    rec.Crf = 20;
+                    if (!string.IsNullOrEmpty(ctx.Param("ffmpeg")))
+                        rec.Ffmpeg = ctx.Param("ffmpeg");
+                    GameObject vg = videoGo;
+                    s.Undo(() => Clip.End(ref vg));
                 }
                 // (diagnostic, partLog=true: every part each physics step -> Look/parts-P.csv, its joints' breaks and its
                 // parts' deaths -> Look/events-P.txt)
@@ -1348,11 +1461,13 @@ namespace WakeSplashEffects.KspTests
                 double tTouch = -1, pitchMin = double.MaxValue, noseDownRate = 0, prevPitch = double.NaN, prevT = 0, airSince = -1;
                 int bounces = 0;
                 Vector3d touchAt = Vector3d.zero;
+                // (each part's first time in the water, s after the first part's)
+                var partIn = new Dictionary<Part, double>();
                 // (each sample over a window: 5 looks 0.2 s apart round it, each metric their mean, as the ditching is chaotic and
                 // one moment's spray strays far; the wave sim round it once, PSimAt s after it touches the water (Ditch.SimAt):
                 // stopped, as the sim makes a craft's waves only under 3 m/s (the analytic Kelvin wake faster), before it
                 // drifts on in waves of its own)
-                var schedule = new[] { 0.5, 1 }.SelectMany(c => new[] { -0.4, -0.2, 0, 0.2, 0.4 }.Select(o => (t: c + o, c, o))).OrderBy(x => x.t).ToList();
+                var schedule = d.Looks.SelectMany(c => new[] { -0.4, -0.2, 0, 0.2, 0.4 }.Select(o => (t: c + o, c, o))).OrderBy(x => x.t).ToList();
                 var windows = new Dictionary<double, Window>();
                 int next = 0;
                 double simAt = ctx.ParamDouble(P + "SimAt", d.SimAt);
@@ -1412,6 +1527,9 @@ namespace WakeSplashEffects.KspTests
                         tTouch = t;
                         touchAt = v.CoMD;
                     }
+                    foreach (Part p in v.parts)
+                        if (p.WaterContact && !partIn.ContainsKey(p))
+                            partIn[p] = t - tTouch;
                     if (tTouch >= 0)
                     {
                         pitchMin = Math.Min(pitchMin, pt);
@@ -1455,7 +1573,10 @@ namespace WakeSplashEffects.KspTests
                     }
                     if (tTouch >= 0 && t - tTouch > 8)
                         Clip.End(ref clipGo);
+                    if (tTouch >= 0 && t - tTouch > videoSec)
+                        Clip.End(ref videoGo);
                 }
+                Clip.End(ref videoGo);
                 partLog?.Dispose();
                 motion.Dispose();
                 ctx.Record("motion", motion.Said);
@@ -1488,6 +1609,9 @@ namespace WakeSplashEffects.KspTests
                 pc.M($"{P} motion part speed max m/s", partSpeedMax);
                 pc.M($"{P} motion run lengths", run / length);
                 pc.M($"{P} motion decel held max g", heldMax);
+                // (when its parts went in, after the first: one in within a second, near where the first went in, is a later part, its splash cut)
+                ctx.Record("parts in", partIn.Count == 0 ? "none" : $"{partIn.Count} of {parts0} parts; " + string.Join(", ", partIn.GroupBy(kv => kv.Key.partInfo?.title ?? "?")
+                    .Select(g => $"{g.Key} {string.Join("/", g.Select(kv => kv.Value.ToString("F2", CultureInfo.InvariantCulture)))} s")));
                 ctx.Record("ditching", $"touched the water at {tTouch:F1} s; ran on {run:F0} m ({run / length:F1} lengths of {length:F1} m), {heldMax:F1} g at most held 0.1 s; pitch down to {pitchMin:F1} deg, its nose going down at up to {noseDownRate:F0} deg/s; " +
                                        $"{bounces} bounces; {v.parts.Count} of {parts0} parts still on it; {v.GetSrfVelocity().magnitude:F1} m/s after {watch:F0} s");
                 yield return Aim(cam, Vector3.Cross(up0, heading), up0, 12, (float)ctx.ParamDouble(P + "CamDistance", d.CamDistance));
@@ -1495,7 +1619,9 @@ namespace WakeSplashEffects.KspTests
                 // (FAR's water model's, but a plane torn apart or flung shows nothing of a ditching's spray: as FAR 0.17.0.4's wet
                 // wings, their lift overshooting each step, spun the Concorde up to 18 rad/s in 0.1 s and threw its parts at
                 // hundreds of m/s, its splashes thousands)
-                Assert.True(partSpeedMax <= 1.5 * speed, $"no part faster than 1.5 x its {speed:F0} m/s: {partSpeedMax:F0} m/s, {fastest} (a kraken)");
+                // (its speed: its fastest part's as let go, a tipping stage's top's, and a fall from its highest part's height)
+                speed0 = Math.Max(speed, speed0) + fall;
+                Assert.True(partSpeedMax <= 1.5 * speed0, $"no part faster than 1.5 x its {speed0:F0} m/s: {partSpeedMax:F0} m/s, {fastest} (a kraken)");
                 Assert.True(v.parts.Count == parts0, $"it stayed whole: {v.parts.Count} of {parts0} parts still on it");
             }
         }

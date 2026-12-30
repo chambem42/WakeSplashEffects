@@ -9,6 +9,9 @@ this folder (crafts/):
                                  1.96 m long; 5.3 m3
     Splash Submarine.craft       DARPA SUBOFF's bare hull (Groves et al.'s equations, as FAR's crafts/suboff.py) at a real
                                  submarine's size, 10 m across and 85.8 m long, lying level, nose to craft +x
+    Splash Booster.craft         a spent first stage's size (a Falcon 9's), 3.7 m across and 40 m long: four 10 m
+                                 LiquidFuel cylinders stacked (four parts, so each meets the water on its own), standing
+                                 (LookTests' Look_BoosterTopple)
 
 The upright three share a plan area (what faces the water from above), 4.91 m2, a 2.5 m disc's. Splash Apollo Pod.craft
 (the stock Mk1-3 pod at Apollo's size, mods/WakeSplashEffectsTests/ApolloPod.cfg) is made by hand.
@@ -120,6 +123,41 @@ def make(ship, what, shape, rot, size, height):
     return ship + ".craft", src
 
 
+def stack(ship, what, d, seg, n):
+    """n ProceduralParts LiquidFuel cylinders d m across and seg m long, stacked on their top and bottom nodes, standing:
+    the top one the root (its y the stack's up)"""
+    tpl = open(os.path.join(here, "template.craft"), encoding="utf-8-sig").read()
+    head, part = tpl[:tpl.index("PART\n")], tpl[tpl.index("PART\n"):]
+    head = head.replace("ship = Planing Box", "ship = " + ship)
+    head = re.sub(r"(?m)^description = .*$", lambda m: "description = " + what, head)
+    head = re.sub(r"(?m)^type = .*$", "type = VAB", head)
+    head = re.sub(r"(?m)^size = .*$", "size = %g,%g,%g" % (d, n * seg, d), head)
+    name, module = cylinder(d, seg)
+    start = part.index("\tMODULE\n\t{\n\t\tname = ProceduralShapePolygon")
+    end = part.index("\tMODULE\n\t{\n\t\tname = TankContentSwitcher")
+    part = part[:start] + module + part[end:]
+    part = part.replace("shapeName = Polygon", "shapeName = " + name)
+    ids = ["proceduralTankLiquid_%d" % (4294811080 + i) for i in range(n)]
+    out = head
+    for i in range(n):
+        y = 1 + (n - i - 0.5) * seg
+        p = part.replace("part = proceduralTankLiquid_4294811080", "part = " + ids[i])
+        p = re.sub(r"(?m)^\tpos = .*$", "\tpos = 0,%g,0" % y, p, count=1)
+        # (the root's attPos0 where it stands; the others' their offset from the part above)
+        p = re.sub(r"(?m)^\tattPos0 = .*$", "\tattPos0 = 0,%g,0" % (y if i == 0 else -seg), p, count=1)
+        p = re.sub(r"(?m)^\trot = .*$", "\trot = " + UPRIGHT, p, count=1)
+        p = re.sub(r"(?m)^\tattRot0 = .*$", "\tattRot0 = " + UPRIGHT, p, count=1)
+        links = ""
+        if i + 1 < n:
+            links += "\tlink = %s\n" % ids[i + 1]
+            links += "\tattN = bottom,%s_0|%g|0\n" % (ids[i + 1], -seg / 2)
+        if i > 0:
+            links += "\tattN = top,%s_0|%g|0\n" % (ids[i - 1], seg / 2)
+        p = re.sub(r"(?m)^(\tmodSize = .*\n)", lambda m: m.group(1) + links, p, count=1)
+        out += p
+    return ship + ".craft", out
+
+
 UPRIGHT = "0,0,0,1"
 # the part's y along the craft's x (lying), its z up: the triangle's corner at local -z (ProceduralShapePolygon's
 # corners from 30 deg: 30, 150, 270) points down
@@ -136,6 +174,8 @@ CRAFTS = [
          polygon(3, 2.5 * math.sqrt(3) / 2, 1.96), WEDGE, (1.96, 2.165, 2.5), 2.165),
     make("Splash Submarine", "DARPA SUBOFF's bare hull at a real submarine's size (10 m across, 85.8 m long) for WakeSplashEffects' splash tests: one "
          "ProceduralParts Ore tank, a Spine, lying level", spine(*submarine_nodes()), SIDE, (submarine_nodes()[0], SUB_D, SUB_D), SUB_D),
+    stack("Splash Booster", "A spent first stage's size (a Falcon 9's: 3.7 m across, 40 m long) for WakeSplashEffects' look tests: four "
+          "ProceduralParts LiquidFuel tanks, 10 m each, stacked, standing", 3.7, 10.0, 4),
 ]
 
 if __name__ == "__main__":
