@@ -231,6 +231,14 @@ namespace WakeSplashEffects
             // its first 0.25 s in: the waterline's largest size so far (L x B, m2), and this frame's growth of it and the
             // speed its equivalent radius grew at (the spray skirt's)
             public float lbSkirt, skirtArea, skirtSpread, spreadMax;
+            // a part lying near level when it went in (its long axis, part y, within ~37 deg of the water: a tank or a
+            // fuselage falling on its side): its skirt measured in its own axes (ax along it), not the flow's (a long part
+            // at an angle to its course is a fat box in those, and the box swung with the course as it hit). Its waterline's
+            // breadth across it (lcSkirt, the most so far), this frame's spread across it (skirtAcross, as skirtSpread)
+            // and its fastest (spreadAcross)
+            public bool lying;
+            public Vector3 ax;
+            public float lcSkirt, skirtAcross, spreadAcross;
             public Vector2 tilt;     // where it first touched, off its outline's middle (f, s; over its half-width, at most 1): a tilted body's low side
             public float flat;       // how flat its wetted bottom is (its submerged vertices all at one depth: a flat face square on), at most so far
             // the way its waterline sweeps across it and how one-sidedly (f, s; at most 1): toward its high side, the side
@@ -246,10 +254,11 @@ namespace WakeSplashEffects
             public bool wlSeen;
             // its spray skirt sampled every physics step (StepSampler), while near the water going in or in its first
             // SkirtWindow s: the waterline's size (L x B) and the share of its boxes under, a step each since the frame
-            // before, in that frame's flow axes (stepF, stepS); and this frame's growth weighted by how blunt each step's was
+            // before, in that frame's axes (stepF, stepS: the flow's, or a lying part's own); and this frame's growth weighted
+            // by how blunt each step's was
             public bool track;
             public Vector3 stepF, stepS;
-            public readonly List<Vector2> steps = new List<Vector2>();
+            public readonly List<Vector3> steps = new List<Vector3>();   // (its length along stepF, its breadth along stepS, the share under)
             public float skirtBlunt;
         }
 
@@ -300,6 +309,8 @@ namespace WakeSplashEffects
             public float skirtArea, skirtSpread;   // the waterline's growth this frame (m2) and its spreading speed (m/s): the spray skirt
             public float skirtBlunt; // ... its growth, each step's weighted by how blunt it was (Blunt): what throws the skirt
             public float spreadMax;  // ... its fastest so far
+            public bool lying;       // a part lying near level (Wetting.lying): its spread across it this frame and its fastest
+            public float skirtAcross, spreadAcross;
             public Vector2 tilt;     // its entry's low side (Wetting.tilt)
             public float flat;       // ... and how flat it hit (Wetting.flat)
             public Vector2 sweep;    // ... the way its waterline swept, toward its high side (Wetting.sweep)
@@ -437,9 +448,14 @@ namespace WakeSplashEffects
         private readonly List<Vector2> dpts = new List<Vector2>();   // the part's points under the water: (f, depth)
         // this part's submerged vertices: the shallowest and deepest (m under) and their outline (f, s)
         private float subLo, subHi, subF0, subF1, subS0, subS1;
+        // ... and their breadth across a lying part (Wetting.lying): along (subCf, subCs) in (f, s)
+        private float subC0, subC1, subCf, subCs = 1;
 
         private void Sub(float depth, float x, float y)
         {
+            float c = subCf * x + subCs * y;
+            subC0 = Mathf.Min(subC0, c);
+            subC1 = Mathf.Max(subC1, c);
             subLo = Mathf.Min(subLo, depth);
             subHi = Mathf.Max(subHi, depth);
             subF0 = Mathf.Min(subF0, x);
@@ -460,6 +476,7 @@ namespace WakeSplashEffects
             public Vessel v;
             public float r, t0;
             public Vector3 shift;   // its centre off the body's (world direction x metres: toward the high side)
+            public double lat, lon; // where its part's splash went in (the later-part rule's reach: EmitSplash)
         }
         private readonly List<Hole> holes = new List<Hole>();
         private Vessel splashVessel;   // the vessel EmitSplash is emitting for
@@ -768,7 +785,7 @@ namespace WakeSplashEffects
             }
         }
 
-        /// <summary>The part's waterline size (L x B, in its last frame's flow axes) and the share of its boxes under
+        /// <summary>The part's waterline size (L x B, in its last frame's axes, stepF and stepS) and the share of its boxes under
         /// water now, as Update's cut measures them, added to its Wetting's steps.</summary>
         private void StepSample(Part p, Wetting wt)
         {
@@ -849,8 +866,8 @@ namespace WakeSplashEffects
                 vol += bv * Submerged(h0, (ch[1] - ch[0]) * 0.5f, (ch[2] - ch[0]) * 0.5f, (ch[4] - ch[0]) * 0.5f);
                 volBox += bv;
             }
-            float lb = crossings > 1 ? Mathf.Max(0, (a1 - a0) * (b1 - b0)) : 0;
-            wt.steps.Add(new Vector2(lb, volBox > 0 ? vol / volBox : 0));
+            wt.steps.Add(crossings > 1 ? new Vector3(Mathf.Max(0, a1 - a0), Mathf.Max(0, b1 - b0), volBox > 0 ? vol / volBox : 0)
+                                       : new Vector3(0, 0, volBox > 0 ? vol / volBox : 0));
         }
 
         /// <summary>How blunt an entry's waterline growth is, 0-1: as much as it spread faster than the body went in (eU),
@@ -1439,8 +1456,14 @@ namespace WakeSplashEffects
                 wpts.Clear();
                 rpts.Clear();
                 dpts.Clear();
-                subLo = subF0 = subS0 = float.MaxValue;
-                subHi = subF1 = subS1 = float.MinValue;
+                subLo = subF0 = subS0 = subC0 = float.MaxValue;
+                subHi = subF1 = subS1 = subC1 = float.MinValue;
+                {
+                    // (across a lying part: up x its axis, in (f, s); else s)
+                    bool lie = wetting.TryGetValue(p, out Wetting wl0) && wl0.lying;
+                    subCf = lie ? -Vector3.Dot(wl0.ax, s) : 0;
+                    subCs = lie ? Vector3.Dot(wl0.ax, f) : 1;
+                }
                 foreach (Box b in bs)
                 {
                     if (b.t == null)
@@ -1565,14 +1588,21 @@ namespace WakeSplashEffects
                     wt.wlSeen = false;
                     wt.growL = wt.growB = 0;
                 }
+                // (lying near level or not, and its axis: as it goes in, kept through its skirt's window)
+                if (!(wt.enterT >= 0 && Clock - wt.enterT < SkirtWindow))
+                {
+                    Vector3 pa = Vector3.ProjectOnPlane(p.transform.up, up);
+                    wt.lying = pa.sqrMagnitude > 0.8f * 0.8f;
+                    wt.ax = wt.lying ? pa.normalized : f;
+                }
                 Entry(wt, p, body, origin, f, s, up, volBox > 0 ? vol / volBox : 0, wpts, dt, cfg);
                 // (its skirt sampled each physics step till the next frame (StepSampler) if it is within ~0.15 s of the
                 // water going in, or in its skirt's window)
                 {
                     float down = Mathf.Max(0, -Vector3.Dot(p.rb.velocity + (Vector3)Krakensbane.GetFrameVelocity(), up));
                     wt.track = low < 0.5f + 0.15f * down && (wt.dry > 0.3f || wt.enterT >= 0 && Clock - wt.enterT < SkirtWindow);
-                    wt.stepF = f;
-                    wt.stepS = s;
+                    wt.stepF = wt.lying ? wt.ax : f;
+                    wt.stepS = wt.lying ? Vector3.Cross(up, wt.ax).normalized : s;
                     wt.steps.Clear();
                 }
                 if (cut != null || Mathf.Abs(wt.rate) > 1e-3f)
@@ -1659,7 +1689,8 @@ namespace WakeSplashEffects
                             entry = wt.enterT >= 0 && Clock - wt.enterT < 2f && wt.U > 3f && !(wt.rate < 0),
                             eU = Mathf.Min(wt.U, cfg.splashMaxSpeed), eD = Mathf.Max(0.2f, Mathf.Sqrt(wt.LB)), since = Clock - wt.enterT,
                             keep = wt.U > 0.1f ? Mathf.Clamp01(wt.un / wt.U) : 1,
-                            skirtArea = wt.skirtArea, skirtSpread = wt.skirtSpread, skirtBlunt = wt.skirtBlunt, spreadMax = wt.spreadMax, tilt = wt.tilt, flat = wt.flat, sweep = wt.sweep,
+                            skirtArea = wt.skirtArea, skirtSpread = wt.skirtSpread, skirtBlunt = wt.skirtBlunt, spreadMax = wt.spreadMax,
+                            lying = wt.lying, skirtAcross = wt.skirtAcross, spreadAcross = wt.spreadAcross, tilt = wt.tilt, flat = wt.flat, sweep = wt.sweep,
                         });
                         // its sound: a slam (an entry from the air, a hull slamming down) or a breach, as fast as it went in or
                         // out, as big as its waterline (the hull slam's stretch)
@@ -2330,7 +2361,11 @@ namespace WakeSplashEffects
             float rate = cfg.splashRate * over * perim * cfg.intensity * (sp.outOf ? cfg.breachSize : 1);
             // (a blunt hit's crown thinned: its sheet carries the water out, not up (Apollo 15's crown slight), as much as
             // its waterline spread faster than it went in: a heat shield or a flat end 0.4, a ball ~0.65, a wedge all of it)
-            float crownShare = sp.entry && !sp.outOf ? 1 - 0.8f * Mathf.Clamp01((sp.spreadMax / Mathf.Max(sp.eU, 0.1f) - 1) / 0.5f) : 1;
+            // (a part lying near level, a tank or a fuselage slapping down on its side: its waterline runs along it at once, as
+            // fast as it falls, but its long sides' sheet is its round section's, the spread across it (a side-on cylinder's),
+            // not a flat face's. Taken along it, a toppling 40 m stage's tanks read 3-7 U, their sheets flat on the water)
+            float spreadTop = sp.lying ? sp.spreadAcross : sp.spreadMax, spreadNow = sp.lying ? sp.skirtAcross : sp.skirtSpread;
+            float crownShare = sp.entry && !sp.outOf ? 1 - 0.8f * Mathf.Clamp01((spreadTop / Mathf.Max(sp.eU, 0.1f) - 1) / 0.5f) : 1;
             int n = Mathf.Min(Count(dt * rate * (sp.entry ? 1.4f : 1) * crownShare), sp.entry ? 400 : 200);
             float big = Mathf.Clamp(Mathf.Sqrt(Mathf.Sqrt(sp.L * sp.B) / 2), 0.7f, 3f);   // (bigger blobs from a bigger splash, not ever more of them)
             if (SplashDebug && sp.since > 0.15f && sp.since < 0.6f)
@@ -2416,10 +2451,10 @@ namespace WakeSplashEffects
                 // waterline crossing it faster than ~11 U (the frame's limit))
                 // (flat only if it touched near its middle: an edge's first sliver in has its few wet vertices at one depth too)
                 float flatS = sp.flat * (1 - Mathf.Clamp01(sp.tilt.magnitude / 0.3f));
-                float flatK = Mathf.Max(flatS, 1 - Mathf.Clamp01((sp.eU / Mathf.Max(2 * sp.spreadMax, 0.1f) - 0.09f) / 0.08f));
-                float vs = Mathf.Min(Mathf.Clamp(2.4f * sp.skirtSpread * cfg.skirtSpeed, Mathf.Lerp(1f, 0.75f, flatK) * sp.eU, Mathf.Lerp(6f, 0.75f, flatK) * sp.eU), 60f);
+                float flatK = Mathf.Max(flatS, 1 - Mathf.Clamp01((sp.eU / Mathf.Max(2 * spreadTop, 0.1f) - 0.09f) / 0.08f));
+                float vs = Mathf.Min(Mathf.Clamp(2.4f * spreadNow * cfg.skirtSpeed, Mathf.Lerp(1f, 0.75f, flatK) * sp.eU, Mathf.Lerp(6f, 0.75f, flatK) * sp.eU), 60f);
                 // (a face that hit flat, most of its outline wet in one frame: its spread only frame-limited, the sheet flat)
-                float slope = Mathf.Atan2(sp.eU, Mathf.Max(sp.spreadMax, sp.skirtSpread, 0.2f * sp.eU)) * Mathf.Rad2Deg
+                float slope = Mathf.Atan2(sp.eU, Mathf.Max(spreadTop, spreadNow, 0.2f * sp.eU)) * Mathf.Rad2Deg
                               * (1 - 0.85f * flatS);
                 // (a tilted body throws most of it off its HIGH side, the side that hits later (Apollo 15's footage): its
                 // contact line runs from the low edge across the whole shield, nearly flat to the water, its jet fastest that
@@ -2432,17 +2467,33 @@ namespace WakeSplashEffects
                 // its side wall meeting water the first has already parted), and no faster than three times its speed in)
                 // (later: by over half a physics step, a step or more after. Over 0.02 s, a pod a step after its shield was
                 // later or not by the float clock's rounding: Apollo's skirt 3268 or 3753 by the run)
+                // (in the same splash: as much of its waterline as is within two of the first's zone radii (~1.3 of its
+                // widths) of where that one went in. A toppling stage's tanks slap down 10-30 m up it from its tail, an
+                // airliner's nose 20 m from the wingtip that hit first: open water, each its own splash)
                 float later = 1;
                 int first = splashVessel != null ? holes.FindIndex(h => h.v == splashVessel && Clock - h.t0 < 1 && h.r > 0.05f) : -1;
                 if (first >= 0 && Clock - sp.since > holes[first].t0 + 0.01f)
                 {
-                    Vector3 way = holes[first].shift / holes[first].r;
-                    var theirs = new Vector2(Vector3.Dot(way, f), Vector3.Dot(way, s));
-                    if (theirs.sqrMagnitude > low.sqrMagnitude)
+                    Hole h1 = holes[first];
+                    Vector3 c1 = (Vector3)splashVessel.mainBody.GetWorldSurfacePosition(h1.lat, h1.lon, 0);
+                    int near = 0;
+                    for (int k = 0; k < 8; k++)
                     {
-                        low = -Vector2.ClampMagnitude(theirs, 1);
-                        vs = Mathf.Min(vs, 3f * sp.eU);
-                        later = 0.3f;   // (and a third as much: most of the water it would throw has gone with the first sheet)
+                        float ka = k * Mathf.PI / 4;
+                        Vector3 d = origin + f * (sp.fc + 0.45f * sp.L * Mathf.Cos(ka)) + s * (sp.sc + 0.45f * sp.B * Mathf.Sin(ka)) - c1;
+                        if ((d - up * Vector3.Dot(d, up)).sqrMagnitude < 4 * h1.r * h1.r)
+                            near++;
+                    }
+                    Vector3 way = h1.shift / h1.r;
+                    var theirs = new Vector2(Vector3.Dot(way, f), Vector3.Dot(way, s));
+                    if (near > 0 && theirs.sqrMagnitude > low.sqrMagnitude)
+                    {
+                        if (near >= 4)
+                        {
+                            low = -Vector2.ClampMagnitude(theirs, 1);
+                            vs = Mathf.Min(vs, 3f * sp.eU);
+                        }
+                        later = Mathf.Lerp(1f, 0.3f, near / 8f);   // (and a third as much: most of the water it would throw has gone with the first sheet)
                     }
                 }
                 float lean = low.magnitude;
@@ -2479,7 +2530,9 @@ namespace WakeSplashEffects
                     Debug.Log($"[WakeSplashEffects] skirt: {ns} blobs, U {sp.eU:F1} m/s, D {sp.eD:F2} m, spread {sp.skirtSpread:F1} m/s, sheet {vs:F1} m/s, sweep {sp.sweep} ({lean:F2}), over open water {fresh:F2}, blunt {blunt:F2}");
                 if (ns > 0 && splashVessel != null && !holes.Exists(h => h.v == splashVessel && Clock - h.t0 < 3))
                 {
-                    holes.Add(new Hole { v = splashVessel, r = 0.65f * sp.eD, t0 = Clock, shift = (f * sp.sweep.x + s * sp.sweep.y) * 0.65f * sp.eD });
+                    var site = (Vector3d)(origin + f * sp.fc + s * sp.sc);
+                    holes.Add(new Hole { v = splashVessel, r = 0.65f * sp.eD, t0 = Clock, shift = (f * sp.sweep.x + s * sp.sweep.y) * 0.65f * sp.eD,
+                                         lat = splashVessel.mainBody.GetLatitude(site), lon = splashVessel.mainBody.GetLongitude(site) });
                     upwells.Add(new Upwell { v = splashVessel, eD = sp.eD, t0 = Clock });
                 }
                 // (its size grows over the entry's first moments, from a first frame's sliver of waterline: the zone and the
@@ -3048,6 +3101,8 @@ namespace WakeSplashEffects
                 wt.LB = 0;
                 wt.lbSkirt = 0;
                 wt.spreadMax = 0;
+                wt.lcSkirt = 0;
+                wt.spreadAcross = 0;
                 wt.flat = 0;
                 wt.sweep = Vector2.zero;
                 wt.sealAt = float.MaxValue;
@@ -3086,31 +3141,33 @@ namespace WakeSplashEffects
             }
             // (the spray skirt: the waterline's growth over the first 0.25 s, whether or not the entry is done measuring)
             bool stepped = wt.track;   // (sampled each physics step since the last frame)
-            wt.skirtArea = wt.skirtSpread = wt.skirtBlunt = 0;
+            wt.skirtArea = wt.skirtSpread = wt.skirtBlunt = wt.skirtAcross = 0;
+            // (the line in the part's skirt axes: a lying part's own, else the flow's)
+            float axf = wt.lying ? Vector3.Dot(wt.ax, f) : 1, axs = wt.lying ? Vector3.Dot(wt.ax, s) : 0;
             if (wt.enterT >= 0 && Clock - wt.enterT < SkirtWindow && line.Count > 1 && stepped)
             {
                 // (each step's growth over its step: as a machine at a frame a step or faster sees it; steps before it
                 // was in (under 2% of it) skipped, as a frame that saw it so is)
                 float eU = Mathf.Min(Mathf.Max(wt.U, un), cfg.splashMaxSpeed), step = Mathf.Max(TimeWarp.fixedDeltaTime, 1e-3f);
-                foreach (Vector2 q in wt.steps)
-                    if (q.y >= 0.02f)
-                        Grow(wt, q.x, step, eU);
+                foreach (Vector3 q in wt.steps)
+                    if (q.z >= 0.02f)
+                        Grow(wt, q.x, q.y, step, eU);
             }
             else if (wt.enterT >= 0 && Clock - wt.enterT < SkirtWindow && line.Count > 1)
             {
                 float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
                 foreach (Vector2 q in line)
                 {
-                    a0 = Mathf.Min(a0, q.x);
-                    a1 = Mathf.Max(a1, q.x);
-                    b0 = Mathf.Min(b0, q.y);
-                    b1 = Mathf.Max(b1, q.y);
+                    float qa = axf * q.x + axs * q.y, qb = axf * q.y - axs * q.x;
+                    a0 = Mathf.Min(a0, qa);
+                    a1 = Mathf.Max(a1, qa);
+                    b0 = Mathf.Min(b0, qb);
+                    b1 = Mathf.Max(b1, qb);
                 }
-                float lb = Mathf.Max(0, (a1 - a0) * (b1 - b0));
                 // (over a physics step at least: the hull moves only on physics steps, so at a frame rate above them a
                 // step's growth shows in one frame, and over the frame's dt it read up to 7x fast at 165 fps: a wedge
                 // threw a skirt on a fast machine and none on a slow one)
-                Grow(wt, lb, Mathf.Max(dt, TimeWarp.fixedDeltaTime, 1e-3f), Mathf.Min(Mathf.Max(wt.U, un), cfg.splashMaxSpeed));
+                Grow(wt, Mathf.Max(0, a1 - a0), Mathf.Max(0, b1 - b0), Mathf.Max(dt, TimeWarp.fixedDeltaTime, 1e-3f), Mathf.Min(Mathf.Max(wt.U, un), cfg.splashMaxSpeed));
             }
             if (wt.enterT < 0 || wt.impacted)
                 return;
@@ -3118,10 +3175,11 @@ namespace WakeSplashEffects
             float f0 = float.MaxValue, f1 = float.MinValue, s0 = float.MaxValue, s1 = float.MinValue;
             foreach (Vector2 q in line)
             {
-                f0 = Mathf.Min(f0, q.x);
-                f1 = Mathf.Max(f1, q.x);
-                s0 = Mathf.Min(s0, q.y);
-                s1 = Mathf.Max(s1, q.y);
+                float qa = axf * q.x + axs * q.y, qb = axf * q.y - axs * q.x;
+                f0 = Mathf.Min(f0, qa);
+                f1 = Mathf.Max(f1, qa);
+                s0 = Mathf.Min(s0, qb);
+                s1 = Mathf.Max(s1, qb);
             }
             if (f1 > f0)
                 wt.LB = Mathf.Max(wt.LB, (f1 - f0) * (s1 - s0));
@@ -3130,7 +3188,7 @@ namespace WakeSplashEffects
             wt.impacted = true;
             float U = Mathf.Min(wt.U, cfg.splashMaxSpeed), D = Mathf.Max(0.2f, Mathf.Sqrt(wt.LB));
             if (cfg.debugLog)
-                Debug.Log($"[WakeSplashEffects] entry: {p.partInfo?.name} at {U:F1} m/s, D {D:F2} m, waterline spread up to {wt.spreadMax:F1} m/s ({wt.spreadMax / Mathf.Max(U, 0.1f):F2} U), low side {wt.tilt}, flat {wt.flat:F2}");   // (an ellipse's area: pi/4 L B = pi/4 D^2)
+                Debug.Log($"[WakeSplashEffects] entry: {p.partInfo?.name} at {U:F1} m/s, D {D:F2} m, waterline spread up to {wt.spreadMax:F1} m/s ({wt.spreadMax / Mathf.Max(U, 0.1f):F2} U), low side {wt.tilt}, flat {wt.flat:F2}{(wt.lying ? $", lying: across it up to {wt.spreadAcross:F1} m/s" : "")}");   // (an ellipse's area: pi/4 L B = pi/4 D^2)
             float fr = U * U / (9.81f * D);
             wt.sealAt = fr > 11 ? 5.75f * D / Mathf.Max(U, 0.1f) : float.MaxValue;
             if (U < Mathf.Max(3f, cfg.splashMinSpeed) || fr < 1)
@@ -3151,14 +3209,19 @@ namespace WakeSplashEffects
                 rings.RemoveAt(0);
         }
 
-        /// <summary>The skirt's waterline grown to lb (L x B) over overT s: this frame's growth (several steps' added up,
-        /// their spread area-weighted, and each one's weighted by how blunt it was), its fastest spread, sweep and flatness.</summary>
-        private void Grow(Wetting wt, float lb, float overT, float eU)
+        /// <summary>The skirt's waterline grown to la x lc (L x B) over overT s: this frame's growth (several steps' added up,
+        /// their spread area-weighted, and each one's weighted by how blunt it was), its fastest spread, sweep and flatness;
+        /// and its spread across (lc's growth).</summary>
+        private void Grow(Wetting wt, float la, float lc, float overT, float eU)
         {
+            float lb = la * lc, across = Mathf.Max(0, lc - wt.lcSkirt) * 0.5f / overT;
+            wt.lcSkirt = Mathf.Max(wt.lcSkirt, lc);
+            wt.spreadAcross = Mathf.Max(wt.spreadAcross, across);
             if (lb <= wt.lbSkirt)
                 return;
             float da = lb - wt.lbSkirt, spread = (Mathf.Sqrt(lb) - Mathf.Sqrt(wt.lbSkirt)) * 0.5f / overT;
             wt.skirtSpread = (wt.skirtSpread * wt.skirtArea + spread * da) / (wt.skirtArea + da);
+            wt.skirtAcross = (wt.skirtAcross * wt.skirtArea + across * da) / (wt.skirtArea + da);
             wt.skirtArea += da;
             wt.skirtBlunt += da * Blunt(spread, wt.tilt, eU);
             wt.lbSkirt = lb;
@@ -3167,7 +3230,9 @@ namespace WakeSplashEffects
             wt.sweep = -wt.tilt * Mathf.Clamp01(wt.U / Mathf.Max(2 * wt.spreadMax, 0.1f) / SweepFullSlope);
             // (flat: its submerged vertices' depths alike across their spread, a few percent of it at most; a flat
             // face 5 deg off square gets 0.17, a ball or a heat shield far more)
-            float half = 0.25f * ((subF1 - subF0) + (subS1 - subS0));
+            // (a lying part's over its breadth across it: a tank on its side is round across, and its first sliver in, 10 m
+            // long and its few vertices at one depth, read as a flat face)
+            float half = wt.lying ? 0.5f * (subC1 - subC0) : 0.25f * ((subF1 - subF0) + (subS1 - subS0));
             if (subHi >= subLo && half > 0.05f)
                 wt.flat = Mathf.Max(wt.flat, 1 - Mathf.Clamp01(((subHi - subLo) / half - 0.03f) / 0.1f));
         }
