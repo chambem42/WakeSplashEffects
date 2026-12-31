@@ -6,7 +6,8 @@
 
 BEFORE and AFTER are KspTest results folders (or any folder holding the tests' Look/look-*.csv and screenshots, or one
 --collect wrote; every look test's metrics merged, their names their own). Writes OUT_DIR/index.html: every metric of both runs, its change and its band (marked: changed by over
---flag percent and over its tolerance, half its band; or out of its band), then the test's clips (animations) and pictures
+--flag percent and over its tolerance, half its band; or out of its band; one without a band, which the tests don't
+check, never), then the test's clips (animations) and pictures
 (particles, the wave sim's height, the foam map) before and after; with --shots its screenshots too (left out else:
 the clips show the same moments, cropped, in a tenth of the bytes). The pictures and each run's look.csv are copied
 into OUT_DIR (before/, after/: each as --collect writes it), so the folder can be sent as it is. With
@@ -241,9 +242,14 @@ def main():
         change = ""
         mark = False
         # (changed: by over --flag percent and over the band's half width, the metric's tolerance, which the test's
-        # baseline sets from its run-to-run spread: a noisy metric's ordinary swing is no change)
-        tol = (hi - lo) / 2 if lo is not None and hi is not None else 0
-        if v0 is not None and v1 is not None:
+        # baseline sets from its run-to-run spread: a noisy metric's ordinary swing is no change. One without a band
+        # the tests don't check, as too noisy to (a sim's peak swings 40% between runs of the same code): shown, never
+        # marked)
+        banded = lo is not None and hi is not None
+        tol = (hi - lo) / 2 if banded else 0
+        if v0 is not None and v1 is not None and not banded:
+            change = f"{100.0 * (v1 - v0) / abs(v0):+.0f}%" if v0 != 0 else "new" if v1 != 0 else ""
+        elif v0 is not None and v1 is not None:
             if v0 != 0:
                 pct = 100.0 * (v1 - v0) / abs(v0)
                 change = f"{pct:+.0f}%"
@@ -270,7 +276,7 @@ def main():
         pics.append((n.split("/", 1)[1], copy(pics0.get(n), a.out, "before", n), copy(pics1.get(n), a.out, "after", n)))
 
     summary = (f"{len(changed)} of {len(order)} metrics changed (by over {a.flag:.0f}% and over their tolerance) "
-               f"or out of their band")
+               f"or out of their band; those without a band, not checked, not counted")
     write_html(a, labels, summary, rows, pics)
     if a.markdown:
         write_markdown(a, labels, summary, rows, pics)

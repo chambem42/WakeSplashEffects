@@ -2,10 +2,11 @@ name: Release
 
 # A v<version> tag (git tag -a v0.1.0 -m "<notes>"; git push origin v0.1.0) releases that commit: the in-game tests as
 # tests.yml runs them, then a Release build against the game's assemblies and Harmony from CKAN (.github/ci/build.sh),
-# tools/package.ps1's zip, and a GitHub release of it titled <version>, the tag's message its notes (a lightweight tag
-# gives its commit's). CKAN installs that zip. The tag must be the csproj's <Version>, which package.ps1 checks against
-# the DLL and the .version file. Run by hand (workflow_dispatch) it does the same up to the zip, kept as the run's
-# artifact, and releases nothing.
+# tools/package.ps1's zip, and a GitHub release of it titled <version>. Its notes (.github/ci/release-notes.sh): the
+# tag's message, the "Summary for players:" of each pull request merged since the last release, then GitHub's list of
+# them all. CKAN installs that zip. The tag must be the csproj's <Version>, which package.ps1 checks against the DLL
+# and the .version file. Run by hand (workflow_dispatch) it does the same up to the zip, kept as the run's artifact,
+# with the notes so far in the run's summary, and releases nothing.
 
 on:
   push:
@@ -62,6 +63,8 @@ jobs:
     runs-on: windows-2022
     permissions:
       contents: write
+      # (the notes' pull requests)
+      pull-requests: read
       # the job's OIDC token, for KspTest's game broker (the game's assemblies the mod builds against)
       id-token: write
     defaults:
@@ -73,6 +76,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          # (the history and tags: the notes' pull requests since the last release)
+          fetch-depth: 0
       - uses: chambem42/KspTest/.github/actions/setup@main
         with:
           broker: https://ksptest-game.chambem42.workers.dev
@@ -87,15 +92,31 @@ jobs:
           name: WakeSplashEffects-${{ needs.version.outputs.version }}
           path: ${{ env.ZIP }}
           if-no-files-found: error
+      - name: Release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref_type == 'tag' && github.ref_name || 'HEAD' }}
+        run: |
+          # checkout can leave an annotated tag as a lightweight one: the tag itself, for its message
+          if [ "$REF" != HEAD ]; then
+            git fetch --no-tags --force origin "refs/tags/$REF:refs/tags/$REF"
+          fi
+          # since the latest release, both the players' lines and GitHub's list (a tag whose run failed made none)
+          PREV=$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2>/dev/null || true)
+          echo "prev=$PREV" >> "$GITHUB_OUTPUT"
+          if [ -n "$PREV" ]; then export PREV; fi
+          bash .github/ci/release-notes.sh > "$RUNNER_TEMP/notes.md"
+          { echo "### Release notes (before GitHub's list of pull requests)"; echo; cat "$RUNNER_TEMP/notes.md"; } >> "$GITHUB_STEP_SUMMARY"
       - name: GitHub release
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           VER: ${{ needs.version.outputs.version }}
+          PREV: ${{ steps.notes.outputs.prev }}
         run: |
-          # checkout can leave an annotated tag as a lightweight one: the tag itself, for its message (a lightweight
-          # tag's is its commit's). Written to a file: gh's --notes-from-tag won't go with --repo.
-          git fetch --no-tags --force origin "refs/tags/$TAG:refs/tags/$TAG"
-          git tag -l --format='%(contents)' "$TAG" > "$RUNNER_TEMP/notes.md"
-          gh release create "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --title "$VER" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+          # (--notes: put before the generated list, which starts where the notes did)
+          gh release create "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --title "$VER" --notes "$(cat "$RUNNER_TEMP/notes.md")" \
+            --generate-notes ${PREV:+--notes-start-tag "$PREV"} --verify-tag
