@@ -76,5 +76,25 @@ namespace WakeSplashEffects
             }
             return d;
         }
+
+        // the work the mod has done this game session: vessels looked over (a vessel a frame), parts sampled after a
+        // physics step, frames the wave sim ran, frames the foam was painted, passes added to the sea's drawing, and the
+        // CPU time (Stopwatch ticks) of it all; and the camera renders Scatterer drew its sea in (ours to paint in or not)
+        internal static long VesselFrames, PartSteps, SimFrames, PaintFrames, OceanPasses, OceanDraws, Ticks;
+
+        /// <summary>
+        ///     The work done so far, for tests (take one before and after, compare): "vessel frames", "part steps",
+        ///     "sim frames", "paint frames", "ocean passes", "ocean draws" (counts) and "cpu us" (microseconds).
+        /// </summary>
+        public static Dictionary<string, long> Work() => new Dictionary<string, long>
+        {
+            ["vessel frames"] = VesselFrames,
+            ["part steps"] = PartSteps,
+            ["sim frames"] = SimFrames,
+            ["paint frames"] = PaintFrames,
+            ["ocean passes"] = OceanPasses,
+            ["ocean draws"] = OceanDraws,
+            ["cpu us"] = Ticks * 1000000 / System.Diagnostics.Stopwatch.Frequency,
+        };
     }
 }
