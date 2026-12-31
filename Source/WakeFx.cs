@@ -1588,8 +1588,9 @@ namespace WakeSplashEffects
                     wt.wlSeen = false;
                     wt.growL = wt.growB = 0;
                 }
-                // (lying near level or not, and its axis: as it goes in, kept through its skirt's window)
-                if (!(wt.enterT >= 0 && Clock - wt.enterT < SkirtWindow))
+                // (lying near level or not, and its axis: as it goes in, kept till it is out again (dry 0.3 s), through its
+                // whole entry: a tank rolling past the line a second in kept its splash's measure, not cut off half way)
+                if (wt.enterT < 0 || wt.dry > 0.3f)
                 {
                     Vector3 pa = Vector3.ProjectOnPlane(p.transform.up, up);
                     wt.lying = pa.sqrMagnitude > 0.8f * 0.8f;
@@ -2471,7 +2472,7 @@ namespace WakeSplashEffects
                 // widths) of where that one went in. A toppling stage's tanks slap down 10-30 m up it from its tail, an
                 // airliner's nose 20 m from the wingtip that hit first: open water, each its own splash)
                 float later = 1;
-                int first = splashVessel != null ? holes.FindIndex(h => h.v == splashVessel && Clock - h.t0 < 1 && h.r > 0.05f) : -1;
+                int first = splashVessel != null ? holes.FindIndex(h => h.v == splashVessel && Clock - h.t0 < 1) : -1, nearFirst = -1;
                 if (first >= 0 && Clock - sp.since > holes[first].t0 + 0.01f)
                 {
                     Hole h1 = holes[first];
@@ -2484,7 +2485,8 @@ namespace WakeSplashEffects
                         if ((d - up * Vector3.Dot(d, up)).sqrMagnitude < 4 * h1.r * h1.r)
                             near++;
                     }
-                    Vector3 way = h1.shift / h1.r;
+                    nearFirst = near;
+                    Vector3 way = h1.shift / Mathf.Max(h1.r, 0.05f);
                     var theirs = new Vector2(Vector3.Dot(way, f), Vector3.Dot(way, s));
                     if (near > 0 && theirs.sqrMagnitude > low.sqrMagnitude)
                     {
@@ -2536,8 +2538,10 @@ namespace WakeSplashEffects
                     upwells.Add(new Upwell { v = splashVessel, eD = sp.eD, t0 = Clock });
                 }
                 // (its size grows over the entry's first moments, from a first frame's sliver of waterline: the zone and the
-                // upwelling sized by the largest so far, not left as small as it began)
-                else if (ns > 0 && splashVessel != null)
+                // upwelling sized by the largest so far, not left as small as it began. By the first part, or a later one
+                // in its splash (nearFirst -1: not later); a later one in open water its own splash, the zone left alone, or
+                // each far part would widen it and the next ones count as near: the fuselage 20 m off the wingtip's)
+                else if (ns > 0 && splashVessel != null && nearFirst != 0)
                 {
                     int hi = holes.FindIndex(h => h.v == splashVessel && Clock - h.t0 < 1);
                     if (hi >= 0)
@@ -2545,7 +2549,7 @@ namespace WakeSplashEffects
                         Hole h = holes[hi];
                         h.r = Mathf.Max(h.r, 0.65f * sp.eD);
                         Vector3 shift = -(f * low.x + s * low.y) * h.r;
-                        if (shift.sqrMagnitude > h.shift.sqrMagnitude)
+                        if ((nearFirst < 0 || nearFirst >= 4) && shift.sqrMagnitude > h.shift.sqrMagnitude)
                             h.shift = shift;
                         holes[hi] = h;
                     }
@@ -3151,7 +3155,7 @@ namespace WakeSplashEffects
                 float eU = Mathf.Min(Mathf.Max(wt.U, un), cfg.splashMaxSpeed), step = Mathf.Max(TimeWarp.fixedDeltaTime, 1e-3f);
                 foreach (Vector3 q in wt.steps)
                     if (q.z >= 0.02f)
-                        Grow(wt, q.x, q.y, step, eU);
+                        Grow(wt, q.x, q.y, step, eU, new Vector2(axf, axs));
             }
             else if (wt.enterT >= 0 && Clock - wt.enterT < SkirtWindow && line.Count > 1)
             {
@@ -3167,7 +3171,7 @@ namespace WakeSplashEffects
                 // (over a physics step at least: the hull moves only on physics steps, so at a frame rate above them a
                 // step's growth shows in one frame, and over the frame's dt it read up to 7x fast at 165 fps: a wedge
                 // threw a skirt on a fast machine and none on a slow one)
-                Grow(wt, Mathf.Max(0, a1 - a0), Mathf.Max(0, b1 - b0), Mathf.Max(dt, TimeWarp.fixedDeltaTime, 1e-3f), Mathf.Min(Mathf.Max(wt.U, un), cfg.splashMaxSpeed));
+                Grow(wt, Mathf.Max(0, a1 - a0), Mathf.Max(0, b1 - b0), Mathf.Max(dt, TimeWarp.fixedDeltaTime, 1e-3f), Mathf.Min(Mathf.Max(wt.U, un), cfg.splashMaxSpeed), new Vector2(axf, axs));
             }
             if (wt.enterT < 0 || wt.impacted)
                 return;
@@ -3211,8 +3215,8 @@ namespace WakeSplashEffects
 
         /// <summary>The skirt's waterline grown to la x lc (L x B) over overT s: this frame's growth (several steps' added up,
         /// their spread area-weighted, and each one's weighted by how blunt it was), its fastest spread, sweep and flatness;
-        /// and its spread across (lc's growth).</summary>
-        private void Grow(Wetting wt, float la, float lc, float overT, float eU)
+        /// and its spread across (lc's growth). ax: a lying part's axis in (f, s).</summary>
+        private void Grow(Wetting wt, float la, float lc, float overT, float eU, Vector2 ax)
         {
             float lb = la * lc, across = Mathf.Max(0, lc - wt.lcSkirt) * 0.5f / overT;
             wt.lcSkirt = Mathf.Max(wt.lcSkirt, lc);
@@ -3223,11 +3227,23 @@ namespace WakeSplashEffects
             wt.skirtSpread = (wt.skirtSpread * wt.skirtArea + spread * da) / (wt.skirtArea + da);
             wt.skirtAcross = (wt.skirtAcross * wt.skirtArea + across * da) / (wt.skirtArea + da);
             wt.skirtArea += da;
+            // (a lying part's skirt as much as its size's growth all the same: taken across it, a side-on cylinder's
+            // splash cloud fell to under half its measure, and a ditching airliner's skirt with it)
             wt.skirtBlunt += da * Blunt(spread, wt.tilt, eU);
             wt.lbSkirt = lb;
             wt.spreadMax = Mathf.Max(wt.spreadMax, spread);
-            // (its sweep: known from its first frame in, from where it touched and how fast the line crosses)
-            wt.sweep = -wt.tilt * Mathf.Clamp01(wt.U / Mathf.Max(2 * wt.spreadMax, 0.1f) / SweepFullSlope);
+            // (its sweep: known from its first frame in, from where it touched and how fast the line crosses. A lying
+            // part's along it and across it apart: its waterline runs along it at its size's growth, across it at the
+            // across spread, each sweep as slow as its own line)
+            if (wt.lying)
+            {
+                var cx = new Vector2(-ax.y, ax.x);
+                float tA = Vector2.Dot(wt.tilt, ax), tC = Vector2.Dot(wt.tilt, cx);
+                wt.sweep = -(ax * tA * Mathf.Clamp01(wt.U / Mathf.Max(2 * wt.spreadMax, 0.1f) / SweepFullSlope)
+                             + cx * tC * Mathf.Clamp01(wt.U / Mathf.Max(2 * wt.spreadAcross, 0.1f) / SweepFullSlope));
+            }
+            else
+                wt.sweep = -wt.tilt * Mathf.Clamp01(wt.U / Mathf.Max(2 * wt.spreadMax, 0.1f) / SweepFullSlope);
             // (flat: its submerged vertices' depths alike across their spread, a few percent of it at most; a flat
             // face 5 deg off square gets 0.17, a ball or a heat shield far more)
             // (a lying part's over its breadth across it: a tank on its side is round across, and its first sliver in, 10 m
